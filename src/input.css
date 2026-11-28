@@ -220,3 +220,23 @@ input, select, button { min-width: 0; }
 .legend-pop { position: fixed; z-index: 60; padding: .85rem; border-radius: .9rem; border: 1px solid rgb(var(--c-border)); background: rgb(var(--c-surface)); box-shadow: 0 12px 32px -12px rgb(0 0 0 / .3); font-size: 11.5px; display: flex; flex-direction: column; gap: .6rem; }
 .legend-pop.hidden { display: none; }
 .legend-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--c-medium)); }
+
+/* ---------------------------------------------------------------------------
+   v2.4 — Floco de neve discreto (pauta fria) e seletor de papel com ícone
+   --------------------------------------------------------------------------- */
+.cold-icon { color: #7BB6DD; font-size: .82em; margin-right: .1em; }
+.dark .cold-icon { color: #8CC6EA; }
+
+.role-select { position: relative; display: inline-flex; align-items: center; }
+.role-select .role-icon { position: absolute; left: .6rem; pointer-events: none; font-size: 11px; }
+.role-select-input { appearance: none; -webkit-appearance: none; cursor: pointer; padding-left: 1.85rem !important; padding-right: 1.75rem !important;
+  border-radius: .6rem; border: 1px solid rgb(var(--c-border)); background-color: rgb(var(--c-surface)); color: rgb(var(--c-graphite)); font-weight: 700; }
+.role-select-input:disabled { opacity: .6; cursor: not-allowed; }
+.role-select-input:focus { outline: none; border-color: #B84231; box-shadow: 0 0 0 2px rgb(184 66 49 / .25); }
+.role-select-caret { position: absolute; right: .6rem; font-size: 9px; color: rgb(var(--c-medium)); pointer-events: none; }
+.role-select-lg { display: flex; width: 100%; }
+.role-select-lg .role-select-input { width: 100%; }
+.role-icon-admin { color: #B84231; }
+.dark .role-icon-admin { color: #E8806C; }
+.role-icon-editor { color: rgb(var(--c-graphite)); }
+.role-icon-leitor { color: rgb(var(--c-medium)); }
