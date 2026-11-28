@@ -39,6 +39,11 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.5
+
+- **Seleção no formulário:** as opções de prioridade não têm mais contorno branco em volta do ícone. Pauta quente selecionada ganha borda e fundo suave laranja, e pauta fria, borda e fundo azul-claro.
+- **Status "ao vivo":** a bolinha do status selecionado pulsa como um indicador "ao vivo", no formulário e no filtro da aba Prioridades. Para quem ativou "reduzir movimento" no sistema, a animação fica desligada.
+
 ## 🆕 Versão 2.4
 
 - **Pauta fria:** ganhou um floco de neve azul-claro, menor e mais discreto que a chama da pauta quente, para que a quente continue em destaque.

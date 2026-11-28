@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=2.4.0" />
+  <link rel="stylesheet" href="assets/css/app.css?v=2.5.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -757,11 +757,11 @@
             <div class="grid grid-cols-2 gap-2">
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
-                <div class="choice-chip"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
+                <div class="choice-chip type-chip-quente"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
               </label>
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
-                <div class="choice-chip"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
+                <div class="choice-chip type-chip-fria"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
               </label>
             </div>
           </div>
@@ -776,10 +776,10 @@
             <label class="block text-[11px] font-bold text-cohab-medium mb-1.5">Status de Produção</label>
             <input type="hidden" id="pautaStatus" value="A Fazer" />
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button type="button" data-status-val="A Fazer" onclick="selectModalStatus('A Fazer')" class="modal-status-btn"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span><span class="truncate">A Fazer</span></button>
-              <button type="button" data-status-val="Produzindo" onclick="selectModalStatus('Produzindo')" class="modal-status-btn"><span class="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span><span class="truncate">Produzindo</span></button>
-              <button type="button" data-status-val="Aprovado" onclick="selectModalStatus('Aprovado')" class="modal-status-btn"><span class="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></span><span class="truncate">Aprovado</span></button>
-              <button type="button" data-status-val="Publicado" onclick="selectModalStatus('Publicado')" class="modal-status-btn"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Publicado</span></button>
+              <button type="button" data-status-val="A Fazer" onclick="selectModalStatus('A Fazer')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span><span class="truncate">A Fazer</span></button>
+              <button type="button" data-status-val="Produzindo" onclick="selectModalStatus('Produzindo')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span><span class="truncate">Produzindo</span></button>
+              <button type="button" data-status-val="Aprovado" onclick="selectModalStatus('Aprovado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></span><span class="truncate">Aprovado</span></button>
+              <button type="button" data-status-val="Publicado" onclick="selectModalStatus('Publicado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Publicado</span></button>
             </div>
           </div>
         </section>
@@ -849,7 +849,7 @@
   </svg>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=2.4.0"></script>
-  <script src="assets/js/app.js?v=2.4.0"></script>
+  <script src="assets/js/config.js?v=2.5.0"></script>
+  <script src="assets/js/app.js?v=2.5.0"></script>
 </body>
 </html>
