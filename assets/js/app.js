@@ -91,8 +91,28 @@ function priorityIcon(nivel) {
   const lit = { baixa: 1, media: 2, alta: 3 }[k];
   return `<span class="prio-icon prio-bars prio-bars-${k}" data-tip="${label}" role="img" aria-label="${label}">${[1, 2, 3].map(i => `<span class="${i <= lit ? 'on' : ''}"></span>`).join('')}</span>`;
 }
-/** Chama para pauta quente; pauta fria (padrão) não leva ícone, para reduzir ruído. */
-const hotIcon = (tipo) => tipo === 'QUENTE' ? '<i class="fa-solid fa-fire hot-icon" data-tip="Pauta quente" role="img" aria-label="Pauta quente"></i> ' : '';
+/** Chama (quente, em destaque) ou floco de neve (fria, discreto) antes do título. */
+const hotIcon = (tipo) => tipo === 'QUENTE'
+  ? '<i class="fa-solid fa-fire hot-icon" data-tip="Pauta quente" role="img" aria-label="Pauta quente"></i> '
+  : '<i class="fa-regular fa-snowflake cold-icon" data-tip="Pauta fria" role="img" aria-label="Pauta fria"></i> ';
+
+// Papéis: ícone + nome (coroa, lápis, olho)
+const ROLE_META = {
+  admin:  { icon: 'fa-solid fa-crown',  desc: 'Tudo, inclusive gerenciar usuários' },
+  editor: { icon: 'fa-solid fa-pen',    desc: 'Cria e edita pautas e sugestões' },
+  leitor: { icon: 'fa-regular fa-eye',  desc: 'Só visualiza' }
+};
+const roleIcon = (r) => `<i class="${(ROLE_META[r] || ROLE_META.leitor).icon} role-icon role-icon-${ROLE_META[r] ? r : 'leitor'}" aria-hidden="true"></i>`;
+/** Seletor de papel com o ícone do papel escolhido ao lado do nome. */
+function roleSelectHTML(current, attrs = '', extraClass = '') {
+  return `<span class="role-select role-${current}">${roleIcon(current)}<select ${attrs} class="role-select-input ${extraClass}">${['admin', 'editor', 'leitor'].map(r => `<option value="${r}" ${current === r ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select><i class="fa-solid fa-chevron-down role-select-caret" aria-hidden="true"></i></span>`;
+}
+function syncRoleIcon(sel) {
+  const wrap = sel.closest('.role-select');
+  if (!wrap) return;
+  wrap.className = `role-select role-${sel.value}`;
+  wrap.querySelector('.role-icon').outerHTML = roleIcon(sel.value);
+}
 const sortByPriority = (a, b) => (a.status === 'Publicado') - (b.status === 'Publicado') || prioWeight(b) - prioWeight(a) || (a.prioridade || 99) - (b.prioridade || 99);
 
 const STATUS_META = {
@@ -1476,21 +1496,36 @@ function renderPriorityLegend() {
     <p class="legend-title">Classificação</p>
     <ul class="space-y-1.5">
       ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'gancho imediato')}
-      ${row('<span class="w-3 h-px bg-cohab-border"></span>', 'Pauta fria', 'sem ícone')}
+      ${row('<i class="fa-regular fa-snowflake cold-icon"></i>', 'Pauta fria', 'sem urgência')}
     </ul>
     <p class="legend-title">Status <span class="font-semibold normal-case tracking-normal text-cohab-medium">(barra lateral do card)</span></p>
     <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
     <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
 }
 
-function toggleLegend(event) {
+function toggleLegend(event) { togglePopover(event, 'legendBtn', 'legendMenu', renderPriorityLegend); }
+function toggleRoleLegend(event) { togglePopover(event, 'roleLegendBtn', 'roleLegendMenu', renderRoleLegend); }
+
+function renderRoleLegend() {
+  const el = $('roleLegendMenu');
+  if (!el || el.childElementCount) return;
+  el.innerHTML = `
+    <p class="legend-title">Papéis</p>
+    <ul class="space-y-2">${['admin', 'editor', 'leitor'].map(r => `
+      <li class="flex items-start gap-2.5"><span class="w-4 inline-flex justify-center shrink-0 mt-0.5">${roleIcon(r)}</span>
+        <span><span class="block font-bold text-cohab-graphite">${ROLE_LABELS[r]}</span><span class="text-cohab-medium">${ROLE_META[r].desc}</span></span></li>`).join('')}</ul>
+    <p class="pt-2 border-t border-cohab-border text-cohab-medium">Alterar papéis e acessos exige administrador com verificação em duas etapas.</p>`;
+}
+
+function togglePopover(event, btnId, menuId, render) {
   event?.stopPropagation();
-  const menu = $('legendMenu'), btn = $('legendBtn');
+  const menu = $(menuId), btn = $(btnId);
   const willOpen = menu.classList.contains('hidden');
   closeAllDropdowns();
+  document.querySelectorAll('[aria-haspopup="dialog"][aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   btn.setAttribute('aria-expanded', String(willOpen));
   if (!willOpen) return;
-  renderPriorityLegend();
+  render();
   menu.classList.remove('hidden');
   // posição fixa: escapa do container com overflow do calendário
   const r = btn.getBoundingClientRect();
@@ -1499,8 +1534,9 @@ function toggleLegend(event) {
   menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
   menu.style.top = `${r.bottom + 6}px`;
 }
-window.addEventListener('scroll', () => { const m = $('legendMenu'); if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); $('legendBtn')?.setAttribute('aria-expanded', 'false'); } }, true);
-window.addEventListener('resize', () => $('legendMenu')?.classList.add('hidden'));
+const hideLegendPopovers = () => document.querySelectorAll('.legend-pop').forEach(m => m.classList.add('hidden'));
+window.addEventListener('scroll', hideLegendPopovers, true);
+window.addEventListener('resize', hideLegendPopovers);
 
 // Caixas de texto que crescem com o conteúdo (sem impedir o ajuste manual)
 function autoGrow(el) {
@@ -2013,9 +2049,7 @@ function renderUsers() {
           </div>
         </td>
         <td class="px-3 py-3">
-          <select ${dis} onchange="setUserRole('${p.id}', this.value, this)" aria-label="Papel de ${escapeHTML(p.nome)}" class="rounded-lg border border-cohab-border bg-surface text-cohab-graphite px-2 py-1 text-xs font-bold disabled:opacity-60 disabled:cursor-not-allowed">
-            ${['admin', 'editor', 'leitor'].map(r => `<option value="${r}" ${p.role === r ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}
-          </select>
+          ${roleSelectHTML(p.role, `${dis} onchange="syncRoleIcon(this); setUserRole('${p.id}', this.value, this)" aria-label="Papel de ${escapeHTML(p.nome)}"`, 'h-8 text-xs')}
         </td>
         <td class="px-3 py-3">
           <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${p.ativo ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-cohab-past text-cohab-medium border-cohab-border'}">
@@ -2046,6 +2080,7 @@ async function createUser(event) {
   setButtonLoading(btn, false);
   if (!res) return;
   $('createUserForm').reset();
+  syncRoleIcon($('newUserRole'));
   await loadAll();
   if (res.temp_password) showTempPassword(res.temp_password, `${nome} • ${email} • ${ROLE_LABELS[role]}`);
   else showToast(`Convite enviado para ${email}. ${nome} já está ativo como ${ROLE_LABELS[role]}.`);
@@ -2108,7 +2143,7 @@ async function setUserRole(userId, role, selectEl) {
   const p = state.profiles.find(x => x.id === userId);
   if (!p) return;
   const res = await dbRun(sb.from('profiles').update({ role }).eq('id', userId).select('id'));
-  if (!res.ok || !res.data?.length) { if (res.ok) showToast('Alteração não permitida.', 'error'); selectEl.value = p.role; return; }
+  if (!res.ok || !res.data?.length) { if (res.ok) showToast('Alteração não permitida.', 'error'); selectEl.value = p.role; syncRoleIcon(selectEl); return; }
   showToast(`${p.nome} agora é ${ROLE_LABELS[role]}.`);
   await loadAll();
 }
