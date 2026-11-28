@@ -150,6 +150,10 @@ let currentMonth = _now.getMonth();
 // Agenda (celular): quantos meses antes/depois do mês escolhido já foram carregados
 const agendaRange = { before: 0, after: 0 };
 const AGENDA_MAX_MONTHS = 24;
+// Formato do calendário no celular ('lista' ou 'mes'), lembrado neste aparelho
+const CAL_VIEW_KEY = 'cohab-cal-view';
+let calView = (() => { try { return localStorage.getItem(CAL_VIEW_KEY) === 'mes' ? 'mes' : 'lista'; } catch (_) { return 'lista'; } })();
+let selectedDayISO = null; // dia tocado na grade do celular
 let searchCloseTimer = null;
 let reloadTimer = null;
 let mfaEnrollFactorId = null;
@@ -912,12 +916,16 @@ function syncMonthSelectors() {
 
 function resetAgendaRange() { agendaRange.before = 0; agendaRange.after = 0; agendaLastAutoY = 0; }
 
-function stepMonth(delta) {
+function stepMonth(delta, opts = {}) {
   resetAgendaRange();
+  selectedDayISO = null;
   currentMonth += delta;
   if (currentMonth < 0) { currentMonth = 11; currentYear--; }
   else if (currentMonth > 11) { currentMonth = 0; currentYear++; }
   renderCalendar();
+  animateMonthChange(delta);
+  // vindo do rodapé: sobe até o topo do calendário para mostrar o mês novo
+  if (opts.fromFooter) $('view-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   renderCrossMonthBanner();
 }
 
@@ -931,6 +939,7 @@ function goToToday() {
 
 function handleMonthYearChange() {
   resetAgendaRange();
+  selectedDayISO = null;
   currentMonth = parseInt($('monthSelect').value, 10);
   currentYear = parseInt($('yearSelect').value, 10);
   renderCalendar();
@@ -983,12 +992,19 @@ function renderCalendar() {
   const holidays = { ...getHolidaysForYear(currentYear - 1), ...getHolidaysForYear(currentYear), ...getHolidaysForYear(currentYear + 1) };
   const editable = can.edit();
 
-  const isAgenda = window.matchMedia('(max-width: 767px)').matches;
+  const isMobile = window.matchMedia('(max-width: 767px)').matches;
+  const isAgenda = isMobile && calView === 'lista';
+  const isMiniMonth = isMobile && calView === 'mes';
+  syncCalViewToggle();
   $('calendarWeekHeader').classList.toggle('hidden', isAgenda);
   grid.classList.toggle('calendar-grid-7', !isAgenda);
   grid.classList.toggle('gap-px', !isAgenda);
   grid.classList.toggle('bg-cohab-border', !isAgenda);
+  grid.classList.toggle('mini-month', isMiniMonth);
+  $('calendarDayPanel').classList.toggle('hidden', !isMiniMonth);
+  renderCalendarFooter(isAgenda);
   if (isAgenda) { renderAgenda(grid, tISO, editable); return; }
+  if (isMiniMonth) { renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysInMonth); return; }
 
   const frag = document.createDocumentFragment();
   for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
@@ -1051,6 +1067,108 @@ function renderCalendar() {
     frag.appendChild(cell);
   }
   grid.appendChild(frag);
+}
+
+// ---------------------------------------------------------------- formato do calendário
+function setCalView(v) {
+  calView = v === 'mes' ? 'mes' : 'lista';
+  try { localStorage.setItem(CAL_VIEW_KEY, calView); } catch (_) { /* noop */ }
+  resetAgendaRange();
+  renderCalendar();
+}
+function syncCalViewToggle() {
+  document.querySelectorAll('#calViewToggle [data-cal-view]').forEach(b => {
+    const on = b.dataset.calView === calView;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+
+// Rodapé com mês anterior / próximo (computador e grade do celular)
+function renderCalendarFooter(hidden) {
+  const nav = $('calendarFooterNav');
+  if (!nav) return;
+  nav.classList.toggle('hidden', hidden);
+  if (hidden) { nav.innerHTML = ''; return; }
+  const [py, pm] = monthOffset(currentYear, currentMonth, -1);
+  const [ny, nm] = monthOffset(currentYear, currentMonth, 1);
+  nav.innerHTML = `
+    <button type="button" onclick="stepMonth(-1, { fromFooter: true })" class="cal-footer-btn"><i class="fa-solid fa-chevron-left text-[10px]"></i><span><small>Anterior</small>${MONTH_NAMES[pm]} ${py !== currentYear ? py : ''}</span></button>
+    <span class="cal-footer-current">${MONTH_NAMES[currentMonth]} ${currentYear}</span>
+    <button type="button" onclick="stepMonth(1, { fromFooter: true })" class="cal-footer-btn justify-end text-right"><span><small>Próximo</small>${MONTH_NAMES[nm]} ${ny !== currentYear ? ny : ''}</span><i class="fa-solid fa-chevron-right text-[10px]"></i></button>`;
+}
+
+// Animação suave ao trocar de mês (direção do movimento)
+function animateMonthChange(delta) {
+  const grid = $('calendarGrid');
+  if (!grid || !delta) return;
+  grid.classList.remove('cal-slide-next', 'cal-slide-prev');
+  void grid.offsetWidth;
+  grid.classList.add(delta > 0 ? 'cal-slide-next' : 'cal-slide-prev');
+}
+
+// Deslizar o dedo para os lados troca de mês (grade no celular, tablet e telas de toque)
+(function setupCalendarSwipe() {
+  let x0 = null, y0 = null, t0 = 0;
+  const target = () => $('calendarGrid');
+  document.addEventListener('touchstart', (e) => {
+    const g = target();
+    if (!g || !g.contains(e.target) || (calView === 'lista' && window.matchMedia('(max-width: 767px)').matches)) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Date.now() - t0 > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    stepMonth(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+
+// Grade compacta do celular: pontinhos coloridos por dia; ao tocar, a lista do dia aparece abaixo
+function renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysInMonth) {
+  const iso = (d) => `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const inMonth = (s) => s && s.startsWith(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`);
+  if (!inMonth(selectedDayISO)) {
+    const firstWith = [...Array(daysInMonth)].map((_, i) => iso(i + 1)).find(d => state.pautas.some(p => p.data === d && matchesSearchAndFilter(p)));
+    selectedDayISO = inMonth(tISO) ? tISO : (firstWith || iso(1));
+  }
+  const cells = Math.ceil((firstDayWeekday + daysInMonth) / 7) * 7;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < cells; i++) {
+    const d = i - firstDayWeekday + 1;
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    if (d < 1 || d > daysInMonth) { cell.className = 'mini-day is-out'; cell.disabled = true; cell.setAttribute('aria-hidden', 'true'); frag.appendChild(cell); continue; }
+    const dISO = iso(d);
+    const items = state.pautas.filter(p => p.data === dISO && matchesSearchAndFilter(p)).sort(sortByPriority);
+    const dow = i % 7;
+    cell.className = `mini-day${dISO === tISO ? ' is-today' : ''}${dISO === selectedDayISO ? ' is-selected' : ''}${dISO < tISO ? ' is-past' : ''}${dow === 0 || dow === 6 ? ' is-weekend' : ''}`;
+    cell.setAttribute('aria-label', `${d} de ${MONTH_NAMES[currentMonth]}${items.length ? `, ${items.length} pauta(s)` : ''}${holidays[dISO] ? `, ${holidays[dISO]}` : ''}`);
+    cell.setAttribute('aria-pressed', String(dISO === selectedDayISO));
+    const dots = items.slice(0, 3).map(p => `<span class="mini-dot ${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotClass}"></span>`).join('');
+    cell.innerHTML = `<span class="mini-num">${d}</span><span class="mini-dots">${dots}${items.length > 3 ? '<span class="mini-more">+</span>' : ''}${holidays[dISO] && !items.length ? '<span class="mini-dot mini-holiday"></span>' : ''}</span>`;
+    cell.onclick = () => { selectedDayISO = dISO; renderCalendar(); };
+    frag.appendChild(cell);
+  }
+  grid.appendChild(frag);
+  renderDayPanel(selectedDayISO, tISO, holidays, editable);
+}
+
+function renderDayPanel(dISO, tISO, holidays, editable) {
+  const panel = $('calendarDayPanel');
+  const [y, m, d] = dISO.split('-').map(Number);
+  const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(y, m - 1, d).getDay()];
+  const items = state.pautas.filter(p => p.data === dISO && matchesSearchAndFilter(p)).sort(sortByPriority);
+  panel.innerHTML = `
+    <div class="day-panel-head">
+      <div><p class="day-panel-title">${wd}, ${d} de ${MONTH_NAMES[m - 1].toLowerCase()}</p>
+        ${holidays[dISO] ? `<p class="text-[11px] font-bold text-amber-700"><i class="fa-regular fa-calendar-check mr-1"></i>${escapeHTML(holidays[dISO])}</p>` : ''}</div>
+      ${editable ? `<button type="button" onclick="openPautaModal(null, '${dISO}')" class="btn-primary h-8 px-3 text-xs"><i class="fa-solid fa-plus text-[10px]"></i> Pauta</button>` : ''}
+    </div>
+    <div class="space-y-2 p-3" data-day-stack>${items.length ? '' : `<p class="text-xs text-cohab-medium text-center py-3">${dISO === tISO ? 'Nada marcado para hoje.' : 'Nada marcado neste dia.'}</p>`}</div>`;
+  const stack = panel.querySelector('[data-day-stack]');
+  items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable)));
 }
 
 // Agenda do celular: lista contínua de meses, com "carregar anterior/próximo"
@@ -1577,6 +1695,7 @@ function renderPriorityLegend() {
     </ul>
     <p class="legend-title">Status <span class="font-semibold normal-case tracking-normal text-cohab-medium">(barra lateral do card)</span></p>
     <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
+    <p class="md:hidden text-cohab-medium">Na grade do mês, cada pontinho é uma pauta na cor do status; o anel <span class="mini-dot mini-holiday inline-block align-middle"></span> indica feriado.</p>
     <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
 }
 
