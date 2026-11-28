@@ -166,7 +166,6 @@ button .prio-tag { cursor: pointer; }
 .peer:checked ~ .prio-chip-media   { background-color: #EAB308; border-color: #EAB308; color: #2B1D00; }
 .peer:checked ~ .prio-chip-alta    { background-color: #EA580C; border-color: #EA580C; color: #1F0B00; }
 .peer:checked ~ .prio-chip-urgente { background-color: #B91C1C; border-color: #B91C1C; color: #FFFFFF; }
-.peer:checked ~ .prio-chip > span:first-child { box-shadow: 0 0 0 1.5px rgb(255 255 255 / .85); }
 
 /* Tooltip flutuante (data-tip) */
 .app-tooltip {
@@ -214,7 +213,7 @@ input, select, button { min-width: 0; }
 /* Ícone dentro da opção marcada (fundo colorido) */
 .peer:checked ~ .prio-chip .prio-bars { color: currentColor; }
 .peer:checked ~ .prio-chip .prio-bars > span:not(.on) { background: currentColor; opacity: .35; }
-.peer:checked ~ .prio-chip .prio-icon-urgente { background: #FFFFFF; color: #B91C1C; }
+.peer:checked ~ .prio-chip .prio-icon-urgente { background: rgb(255 255 255 / .22); color: #FFFFFF; }
 
 /* Popover da legenda (posição fixa, calculada no JS) */
 .legend-pop { position: fixed; z-index: 60; padding: .85rem; border-radius: .9rem; border: 1px solid rgb(var(--c-border)); background: rgb(var(--c-surface)); box-shadow: 0 12px 32px -12px rgb(0 0 0 / .3); font-size: 11.5px; display: flex; flex-direction: column; gap: .6rem; }
@@ -240,3 +239,21 @@ input, select, button { min-width: 0; }
 .dark .role-icon-admin { color: #E8806C; }
 .role-icon-editor { color: rgb(var(--c-graphite)); }
 .role-icon-leitor { color: rgb(var(--c-medium)); }
+
+/* ---------------------------------------------------------------------------
+   v2.5 — Seleção com cor própria e pulso "ao vivo" no status escolhido
+   --------------------------------------------------------------------------- */
+/* Quente / Fria: borda e fundo suave na cor do ícone (em vez do contorno cinza) */
+.peer:checked ~ .type-chip-quente { border-color: #E4572E; background-color: #FDF1EC; color: #9A3412; box-shadow: 0 0 0 1px #E4572E; }
+.peer:checked ~ .type-chip-fria   { border-color: #7BB6DD; background-color: #EEF6FC; color: #1E5A85; box-shadow: 0 0 0 1px #7BB6DD; }
+.dark .peer:checked ~ .type-chip-quente { background-color: rgb(228 87 46 / .16); color: #F8B49A; }
+.dark .peer:checked ~ .type-chip-fria   { background-color: rgb(123 182 221 / .16); color: #B5DAF2; }
+
+/* Bolinha de status selecionada pulsa como um indicador "ao vivo" */
+.status-dot { position: relative; }
+.modal-status-btn.selected .status-dot::after,
+.is-selected .status-dot::after {
+  content: ''; position: absolute; inset: 0; border-radius: 9999px; background: inherit;
+  animation: status-live 1.6s cubic-bezier(0, 0, .2, 1) infinite;
+}
+@keyframes status-live { 0% { transform: scale(1); opacity: .75; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
