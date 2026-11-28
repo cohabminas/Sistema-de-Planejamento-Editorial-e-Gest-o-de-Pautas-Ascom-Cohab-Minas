@@ -1,5 +1,5 @@
 // =============================================================================
-// Edge Function: admin-users  (v3)
+// Edge Function: admin-users  (v4 — sem armazenamento de IP)
 // Planejamento Editorial • Ascom Cohab Minas
 //
 // Ações do próprio usuário (qualquer usuário logado):
@@ -154,7 +154,6 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "");
 
   const ua = req.headers.get("User-Agent") ?? "";
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
 
   try {
     const callerProfile = must(
@@ -182,7 +181,7 @@ Deno.serve(async (req) => {
 
       const device = must(await admin.from("trusted_devices").insert({
         user_id: caller.id, token_hash: await sha256(token), ua_hash: await sha256(uaFingerprint(ua)),
-        label, last_ip: ip, expires_at: expires,
+        label, expires_at: expires, // IP não é guardado (LGPD: dado pessoal desnecessário)
       }).select("id, expires_at").single(), "registrar dispositivo");
       await log("ACESSO", `Dispositivo confiável registrado (${label}) por ${TRUST_DAYS} dias.`);
       return json({ ok: true, token, device_id: device.id, expires_at: device.expires_at, label }, 200, origin);
@@ -222,7 +221,7 @@ Deno.serve(async (req) => {
       must(await admin.from("trusted_sessions").upsert({
         session_id: sessionId, user_id: caller.id, device_id: device!.id, expires_at: device!.expires_at,
       }), "liberar sessão");
-      must(await admin.from("trusted_devices").update({ last_used_at: new Date().toISOString(), last_ip: ip })
+      must(await admin.from("trusted_devices").update({ last_used_at: new Date().toISOString() })
         .eq("id", device!.id), "atualizar dispositivo");
       return json({ ok: true, label: device!.label, expires_at: device!.expires_at }, 200, origin);
     }
