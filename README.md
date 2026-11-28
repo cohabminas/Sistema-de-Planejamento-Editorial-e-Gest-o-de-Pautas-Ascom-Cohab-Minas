@@ -39,6 +39,11 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.3
+
+- **Legenda enxuta:** cada informação tem um formato próprio, em vez de 10 cores soltas. Prioridade vira um ícone de barras de sinal (1, 2 ou 3 barras) e um quadrado "!" para urgente. Pauta quente ganha uma chama ao lado do título, e a fria, que é o padrão, fica sem ícone. O status já vem escrito no card e mantém a cor da barra lateral. A legenda completa fica no botão "Legenda", e todo ícone mostra o significado ao passar o mouse ou tocar. Isso segue a WCAG 1.4.1: a cor nunca é o único jeito de entender a informação.
+- **Privacidade (LGPD):** os dispositivos confiáveis não guardam mais o IP. A coluna foi removida (migração `004_remove_ip_dispositivos.sql`), e a Edge Function `admin-users` v4 não lê mais o IP. As senhas continuam em bcrypt (hash de mão única), e os códigos de dispositivo, em SHA-256.
+
 ## 🆕 Versão 2.2
 
 - **Prioridade por nível:** as posições numéricas (#1, #2, #3) viraram etiquetas coloridas — **Baixa** (azul), **Média** (amarelo), **Alta** (laranja) e **Urgente** (vermelho). A etiqueta fica por último no card, mostra o nome ao passar o mouse e pode ser trocada direto na aba Prioridades. A lista é ordenada por nível e depois por data. Na migração, as 3 primeiras demandas ativas viraram "Alta" e as demais "Média"; a coluna numérica antiga foi mantida no banco.

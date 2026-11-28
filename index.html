@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=2.2.0" />
+  <link rel="stylesheet" href="assets/css/app.css?v=2.3.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -307,17 +307,12 @@
             <button type="button" onclick="stepMonth(1)" title="Próximo mês (→)" aria-label="Próximo mês" class="month-nav-btn border-l border-cohab-border"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
           </div>
 
-          <!-- Legenda -->
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-semibold text-cohab-medium">
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span>Quente</span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>Fria</span>
-            <span class="text-cohab-border">|</span>
-            <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-amber-400"></span>A Fazer</span>
-            <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-orange-500"></span>Produzindo</span>
-            <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-purple-500"></span>Aprovado</span>
-            <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-emerald-500"></span>Publicado</span>
-            <span class="text-cohab-border">|</span>
-            <span id="priorityLegend" class="inline-flex flex-wrap items-center gap-1"></span>
+          <!-- Legenda (recolhida: os ícones do card se explicam; detalhes sob demanda) -->
+          <div data-dropdown-root>
+            <button type="button" id="legendBtn" onclick="toggleLegend(event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="legendMenu" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-circle-info text-cohab-medium"></i> Legenda
+            </button>
+            <div id="legendMenu" data-dropdown-menu role="dialog" aria-label="Legenda do calendário" class="legend-pop hidden"></div>
           </div>
         </div>
 
@@ -761,11 +756,11 @@
             <div class="grid grid-cols-2 gap-2">
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
-                <div class="choice-chip"><span class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span><span class="truncate">Pauta Quente</span></div>
+                <div class="choice-chip"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
               </label>
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
-                <div class="choice-chip"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span><span class="truncate">Pauta Fria</span></div>
+                <div class="choice-chip"><i class="fa-regular fa-snowflake text-sky-500 shrink-0"></i><span class="truncate">Pauta Fria</span></div>
               </label>
             </div>
           </div>
@@ -853,7 +848,7 @@
   </svg>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=2.2.0"></script>
-  <script src="assets/js/app.js?v=2.2.0"></script>
+  <script src="assets/js/config.js?v=2.3.0"></script>
+  <script src="assets/js/app.js?v=2.3.0"></script>
 </body>
 </html>
