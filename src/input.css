@@ -257,3 +257,15 @@ input, select, button { min-width: 0; }
   animation: status-live 1.6s cubic-bezier(0, 0, .2, 1) infinite;
 }
 @keyframes status-live { 0% { transform: scale(1); opacity: .75; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
+
+/* ---------------------------------------------------------------------------
+   v2.6 — Agenda do celular com vários meses (carregar anterior/próximo)
+   --------------------------------------------------------------------------- */
+.agenda-month-title { display: flex; align-items: baseline; gap: .35rem; padding: .7rem .9rem .5rem; font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: rgb(var(--c-graphite-dark)); background: rgb(var(--c-bg)); border-bottom: 1px solid rgb(var(--c-border)); }
+.agenda-month-title span { font-weight: 600; color: rgb(var(--c-medium)); }
+.agenda-load-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .8rem 1rem; font-size: .75rem; font-weight: 700; color: rgb(var(--c-graphite)); background: rgb(var(--c-surface)); border-bottom: 1px solid rgb(var(--c-border)); transition: background-color .15s ease; }
+.agenda-load-btn:hover, .agenda-load-btn:active { background: rgb(var(--c-bg)); }
+.agenda-load-btn span { font-weight: 600; color: rgb(var(--c-medium)); }
+#calendarGrid > .agenda-load-btn:last-child { border-bottom: 0; border-top: 1px solid rgb(var(--c-border)); }
+.agenda-empty-add { width: 100%; display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .9rem 1rem; font-size: .72rem; font-weight: 600; color: rgb(var(--c-medium)); border-bottom: 1px solid rgb(var(--c-border)); }
+.agenda-empty-add:hover { color: #B84231; }
