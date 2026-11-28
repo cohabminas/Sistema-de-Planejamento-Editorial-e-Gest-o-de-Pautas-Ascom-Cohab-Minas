@@ -137,3 +137,54 @@ fieldset:disabled .choice-chip, fieldset:disabled .modal-status-btn { cursor: de
 .dark .shadow-2xl, .dark .shadow-lg { box-shadow: 0 20px 40px -12px rgb(0 0 0 / 0.55); }
 #mfaQr { background: #FFFFFF; }
 html { transition: background-color .2s ease; }
+
+/* ---------------------------------------------------------------------------
+   v2.2 — Prioridade por nível (preenchimento integral)
+   Tons escolhidos para não se confundir com classificação (pontos vermelho/azul-claro)
+   nem com status (barras âmbar/laranja/roxo/verde).
+   --------------------------------------------------------------------------- */
+.prio-baixa   { background-color: #1D4ED8; color: #FFFFFF; }
+.prio-media   { background-color: #EAB308; color: #2B1D00; }
+.prio-alta    { background-color: #EA580C; color: #1F0B00; }
+.prio-urgente { background-color: #B91C1C; color: #FFFFFF; }
+.dark .prio-baixa { background-color: #2F6BF0; }
+.dark .prio-urgente { background-color: #D32F2F; }
+
+.prio-tag {
+  display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
+  white-space: nowrap; font-weight: 800; line-height: 1; letter-spacing: .01em;
+  border-radius: .375rem; flex-shrink: 0; cursor: default; user-select: none;
+}
+.prio-tag-xs { height: 1rem; padding: 0 .375rem; font-size: 9.5px; border-radius: .3rem; }
+.prio-tag-sm { height: 1.25rem; padding: 0 .375rem; font-size: 9px; }
+.prio-tag-md { height: 2rem; padding: 0 .75rem; font-size: .75rem; border-radius: .75rem; }
+button .prio-tag { cursor: pointer; }
+@media (min-width: 1280px) { .prio-tag-sm { height: 1.5rem; font-size: 9.5px; padding: 0 .45rem; } }
+
+/* Escolha de prioridade no formulário: a opção marcada fica preenchida com a cor */
+.peer:checked ~ .prio-chip-baixa   { background-color: #1D4ED8; border-color: #1D4ED8; color: #FFFFFF; }
+.peer:checked ~ .prio-chip-media   { background-color: #EAB308; border-color: #EAB308; color: #2B1D00; }
+.peer:checked ~ .prio-chip-alta    { background-color: #EA580C; border-color: #EA580C; color: #1F0B00; }
+.peer:checked ~ .prio-chip-urgente { background-color: #B91C1C; border-color: #B91C1C; color: #FFFFFF; }
+.peer:checked ~ .prio-chip > span:first-child { box-shadow: 0 0 0 1.5px rgb(255 255 255 / .85); }
+
+/* Tooltip flutuante (data-tip) */
+.app-tooltip {
+  position: fixed; z-index: 90; pointer-events: none; max-width: 16rem;
+  padding: .3rem .55rem; border-radius: .45rem; font-size: 11px; font-weight: 700; line-height: 1.3;
+  background: #2E3136; color: #FFFFFF; box-shadow: 0 6px 18px -6px rgb(0 0 0 / .45);
+  opacity: 0; transform: translateY(2px); transition: opacity .12s ease, transform .12s ease;
+}
+.app-tooltip.visible { opacity: 1; transform: translateY(0); }
+.dark .app-tooltip { background: #EDEEF0; color: #1E2023; }
+
+/* Interruptor do tema no menu do usuário */
+.theme-switch { position: relative; width: 1.85rem; height: 1.05rem; border-radius: 999px; background: rgb(var(--c-border)); transition: background-color .15s ease; flex-shrink: 0; }
+.theme-switch-knob { position: absolute; top: .15rem; left: .15rem; width: .75rem; height: .75rem; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s ease; }
+[data-theme-toggle].is-on .theme-switch { background: #B84231; }
+[data-theme-toggle].is-on .theme-switch-knob { transform: translateX(.8rem); }
+
+/* Caixas de texto: altura mínima para nunca cortar o texto, ajuste só na vertical */
+textarea { min-height: 4.5rem; resize: vertical; }
+.textarea-base { min-height: 7rem; max-height: 60vh; line-height: 1.5; overflow-y: auto; }
+input, select, button { min-width: 0; }
