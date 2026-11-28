@@ -147,6 +147,9 @@ let currentTab = 'calendar';
 const _now = new Date();
 let currentYear = _now.getFullYear();
 let currentMonth = _now.getMonth();
+// Agenda (celular): quantos meses antes/depois do mês escolhido já foram carregados
+const agendaRange = { before: 0, after: 0 };
+const AGENDA_MAX_MONTHS = 24;
 let searchCloseTimer = null;
 let reloadTimer = null;
 let mfaEnrollFactorId = null;
@@ -907,7 +910,10 @@ function syncMonthSelectors() {
   $('monthSelect').value = String(currentMonth);
 }
 
+function resetAgendaRange() { agendaRange.before = 0; agendaRange.after = 0; agendaLastAutoY = 0; }
+
 function stepMonth(delta) {
+  resetAgendaRange();
   currentMonth += delta;
   if (currentMonth < 0) { currentMonth = 11; currentYear--; }
   else if (currentMonth > 11) { currentMonth = 0; currentYear++; }
@@ -915,7 +921,7 @@ function stepMonth(delta) {
   renderCrossMonthBanner();
 }
 
-function jumpToMonth(y, m) { currentYear = y; currentMonth = m; switchTab('calendar'); }
+function jumpToMonth(y, m) { resetAgendaRange(); currentYear = y; currentMonth = m; switchTab('calendar'); }
 
 function goToToday() {
   const d = new Date();
@@ -924,6 +930,7 @@ function goToToday() {
 }
 
 function handleMonthYearChange() {
+  resetAgendaRange();
   currentMonth = parseInt($('monthSelect').value, 10);
   currentYear = parseInt($('yearSelect').value, 10);
   renderCalendar();
@@ -981,7 +988,7 @@ function renderCalendar() {
   grid.classList.toggle('calendar-grid-7', !isAgenda);
   grid.classList.toggle('gap-px', !isAgenda);
   grid.classList.toggle('bg-cohab-border', !isAgenda);
-  if (isAgenda) { renderAgenda(grid, daysInMonth, tISO, holidays, editable); return; }
+  if (isAgenda) { renderAgenda(grid, tISO, editable); return; }
 
   const frag = document.createDocumentFragment();
   for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
@@ -1046,19 +1053,29 @@ function renderCalendar() {
   grid.appendChild(frag);
 }
 
-function renderAgenda(grid, daysInMonth, tISO, holidays, editable) {
+// Agenda do celular: lista contínua de meses, com "carregar anterior/próximo"
+// e carregamento automático ao chegar no fim da lista (rolagem infinita).
+const monthOffset = (y, m, delta) => { const d = new Date(y, m + delta, 1); return [d.getFullYear(), d.getMonth()]; };
+
+function renderAgendaMonth(y, m, tISO, editable) {
   const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-  const frag = document.createDocumentFragment();
+  const holidays = getHolidaysForYear(y);
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const section = document.createElement('section');
+  section.dataset.agendaMonth = `${y}-${m}`;
+  section.innerHTML = `<h3 class="agenda-month-title">${MONTH_NAMES[m]} <span>${y}</span></h3>`;
+  let rows = 0;
   for (let d = 1; d <= daysInMonth; d++) {
-    const iso = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const items = state.pautas.filter(p => p.data === iso && matchesSearchAndFilter(p))
-      .sort(sortByPriority);
+    const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const items = state.pautas.filter(p => p.data === iso && matchesSearchAndFilter(p)).sort(sortByPriority);
     const isToday = iso === tISO;
     if (!items.length && !isToday && !holidays[iso]) continue;
+    rows++;
     const isPast = iso < tISO;
     const row = document.createElement('div');
+    if (isToday) row.id = 'agendaToday';
     row.className = `flex gap-3 px-3 py-3 border-b border-cohab-border ${isToday ? 'bg-cohab-terracottaLight/50' : isPast ? 'bg-cohab-past' : 'bg-surface'}`;
-    const dow = new Date(currentYear, currentMonth, d).getDay();
+    const dow = new Date(y, m, d).getDay();
     row.innerHTML = `
       <div class="w-12 shrink-0 text-center">
         <div class="text-[10px] font-extrabold uppercase ${isToday ? 'text-cohab-terracotta' : 'text-cohab-medium'}">${wd[dow]}</div>
@@ -1069,9 +1086,69 @@ function renderAgenda(grid, daysInMonth, tISO, holidays, editable) {
     const stack = row.querySelector('[data-agenda-stack]');
     if (holidays[iso]) stack.insertAdjacentHTML('beforeend', `<div class="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800"><i class="fa-regular fa-calendar-check mr-1"></i>${escapeHTML(holidays[iso])}</div>`);
     items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable)));
-    frag.appendChild(row);
+    section.appendChild(row);
   }
-  grid.appendChild(frag);
+  if (!rows && editable) {
+    // mês sem datas marcadas: atalho discreto para criar a primeira pauta
+    const iso = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    section.insertAdjacentHTML('beforeend', `<button type="button" onclick="openPautaModal(null, '${iso}')" class="agenda-empty-add"><i class="fa-solid fa-plus text-[10px]"></i> Adicionar pauta em ${MONTH_NAMES[m].toLowerCase()}</button>`);
+  }
+  return section;
+}
+
+function agendaLoadButton(dir) {
+  const [y, m] = dir < 0 ? monthOffset(currentYear, currentMonth, -agendaRange.before - 1) : monthOffset(currentYear, currentMonth, agendaRange.after + 1);
+  const atLimit = (dir < 0 ? agendaRange.before : agendaRange.after) >= AGENDA_MAX_MONTHS;
+  if (atLimit) return '';
+  return `<button type="button" data-agenda-load="${dir}" onclick="loadAgendaMonth(${dir})" class="agenda-load-btn">
+    <i class="fa-solid ${dir < 0 ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]"></i>
+    ${dir < 0 ? 'Carregar mês anterior' : 'Carregar próximo mês'} <span>(${MONTH_NAMES[m].toLowerCase()} ${y})</span></button>`;
+}
+
+let agendaLastAutoY = 0; // só carrega sozinho de novo depois que a pessoa rolar mais
+function renderAgenda(grid, tISO, editable) {
+  grid.innerHTML = agendaLoadButton(-1);
+  for (let off = -agendaRange.before; off <= agendaRange.after; off++) {
+    const [y, m] = monthOffset(currentYear, currentMonth, off);
+    grid.appendChild(renderAgendaMonth(y, m, tISO, editable));
+  }
+  grid.insertAdjacentHTML('beforeend', agendaLoadButton(1));
+}
+
+// Rolagem infinita para baixo: perto do fim da lista, carrega o próximo mês sozinho
+// (um mês por vez, só quando a pessoa continua rolando).
+let agendaScrollTick = false;
+window.addEventListener('scroll', () => {
+  if (agendaScrollTick) return;
+  agendaScrollTick = true;
+  requestAnimationFrame(() => {
+    agendaScrollTick = false;
+    const btn = document.querySelector('#calendarGrid [data-agenda-load="1"]');
+    if (!btn || btn.offsetParent === null) return;
+    if (btn.getBoundingClientRect().top > window.innerHeight + 120) return;
+    if (window.scrollY <= 0 || window.scrollY < agendaLastAutoY + 60) return;
+    agendaLastAutoY = window.scrollY;
+    loadAgendaMonth(1);
+  });
+}, { passive: true });
+
+function loadAgendaMonth(dir) {
+  const grid = $('calendarGrid');
+  if (!grid) return;
+  if (dir < 0) {
+    if (agendaRange.before >= AGENDA_MAX_MONTHS) return;
+    // mantém a posição de leitura ao inserir conteúdo acima
+    const anchor = grid.querySelector('[data-agenda-month]');
+    const topBefore = anchor ? anchor.getBoundingClientRect().top : 0;
+    agendaRange.before++;
+    renderCalendar();
+    const sameAnchor = anchor && grid.querySelector(`[data-agenda-month="${anchor.dataset.agendaMonth}"]`);
+    if (sameAnchor) window.scrollBy(0, sameAnchor.getBoundingClientRect().top - topBefore);
+  } else {
+    if (agendaRange.after >= AGENDA_MAX_MONTHS) return;
+    agendaRange.after++;
+    renderCalendar();
+  }
 }
 
 function buildCalendarCard(pauta, isPastDay, editable) {
