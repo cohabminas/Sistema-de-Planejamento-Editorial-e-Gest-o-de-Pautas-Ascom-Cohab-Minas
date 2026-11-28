@@ -188,3 +188,35 @@ button .prio-tag { cursor: pointer; }
 textarea { min-height: 4.5rem; resize: vertical; }
 .textarea-base { min-height: 7rem; max-height: 60vh; line-height: 1.5; overflow-y: auto; }
 input, select, button { min-width: 0; }
+
+/* ---------------------------------------------------------------------------
+   v2.3 — Ícones no lugar de cores soltas (forma + cor + tooltip, WCAG 1.4.1)
+   --------------------------------------------------------------------------- */
+.hot-icon { color: #E4572E; font-size: .9em; margin-right: .1em; }
+.dark .hot-icon { color: #F2784B; }
+
+.prio-icon { display: inline-flex; flex-shrink: 0; width: 1rem; height: 1rem; cursor: default; }
+.prio-bars { align-items: flex-end; justify-content: center; gap: 2px; }
+.prio-bars > span { width: 3.5px; border-radius: 1px; background: rgb(var(--c-medium) / .3); }
+.prio-bars > span:nth-child(1) { height: 40%; }
+.prio-bars > span:nth-child(2) { height: 70%; }
+.prio-bars > span:nth-child(3) { height: 100%; }
+.prio-bars-baixa { color: #1D4ED8; }
+.prio-bars-media { color: #B8860B; }
+.prio-bars-alta  { color: #EA580C; }
+.dark .prio-bars-baixa { color: #6EA0FF; }
+.dark .prio-bars-media { color: #EAB308; }
+.dark .prio-bars-alta  { color: #FB8A3C; }
+.prio-bars > span.on { background: currentColor; }
+.prio-icon-urgente { align-items: center; justify-content: center; border-radius: 3px; background: #B91C1C; color: #FFFFFF; font-size: 11px; font-weight: 900; line-height: 1; }
+.dark .prio-icon-urgente { background: #D32F2F; }
+
+/* Ícone dentro da opção marcada (fundo colorido) */
+.peer:checked ~ .prio-chip .prio-bars { color: currentColor; }
+.peer:checked ~ .prio-chip .prio-bars > span:not(.on) { background: currentColor; opacity: .35; }
+.peer:checked ~ .prio-chip .prio-icon-urgente { background: #FFFFFF; color: #B91C1C; }
+
+/* Popover da legenda (posição fixa, calculada no JS) */
+.legend-pop { position: fixed; z-index: 60; padding: .85rem; border-radius: .9rem; border: 1px solid rgb(var(--c-border)); background: rgb(var(--c-surface)); box-shadow: 0 12px 32px -12px rgb(0 0 0 / .3); font-size: 11.5px; display: flex; flex-direction: column; gap: .6rem; }
+.legend-pop.hidden { display: none; }
+.legend-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--c-medium)); }
