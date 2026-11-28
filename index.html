@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=2.6.0" />
+  <link rel="stylesheet" href="assets/css/app.css?v=2.7.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -307,12 +307,19 @@
             <button type="button" onclick="stepMonth(1)" title="Próximo mês (→)" aria-label="Próximo mês" class="month-nav-btn border-l border-cohab-border"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
           </div>
 
+          <div class="flex items-center gap-2">
+          <!-- Formato do calendário no celular: lista ou mês (grade) -->
+          <div id="calViewToggle" class="seg-toggle md:hidden" role="radiogroup" aria-label="Formato do calendário">
+            <button type="button" role="radio" data-cal-view="lista" onclick="setCalView('lista')" aria-label="Ver em lista"><i class="fa-solid fa-list-ul"></i><span>Lista</span></button>
+            <button type="button" role="radio" data-cal-view="mes" onclick="setCalView('mes')" aria-label="Ver mês em grade"><i class="fa-solid fa-table-cells"></i><span>Mês</span></button>
+          </div>
           <!-- Legenda (recolhida: os ícones do card se explicam; detalhes sob demanda) -->
           <div data-dropdown-root>
             <button type="button" id="legendBtn" onclick="toggleLegend(event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="legendMenu" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition">
               <i class="fa-solid fa-circle-info text-cohab-medium"></i> Legenda
             </button>
             <div id="legendMenu" data-dropdown-menu role="dialog" aria-label="Legenda do calendário" class="legend-pop hidden"></div>
+          </div>
           </div>
         </div>
 
@@ -326,6 +333,9 @@
           <div class="text-cohab-medium"><span class="hidden xl:inline">Sábado</span><span class="xl:hidden">Sáb</span></div>
         </div>
         <div id="calendarGrid" class="calendar-grid-7 gap-px bg-cohab-border"></div>
+        <div id="calendarDayPanel" class="hidden"></div>
+        <!-- Navegação no fim do calendário: não precisa voltar ao topo para trocar de mês -->
+        <nav id="calendarFooterNav" class="cal-footer-nav" aria-label="Trocar de mês"></nav>
       </div>
       <p class="text-[11px] text-cohab-medium text-center max-md:!hidden" data-requires="edit"><i class="fa-regular fa-hand-pointer mr-1"></i>Dica: clique duas vezes em um dia para criar uma pauta nele.</p>
     </div>
@@ -849,7 +859,7 @@
   </svg>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=2.6.0"></script>
-  <script src="assets/js/app.js?v=2.6.0"></script>
+  <script src="assets/js/config.js?v=2.7.0"></script>
+  <script src="assets/js/app.js?v=2.7.0"></script>
 </body>
 </html>

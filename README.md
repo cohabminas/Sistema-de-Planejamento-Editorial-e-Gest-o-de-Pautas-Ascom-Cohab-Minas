@@ -39,6 +39,12 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.7
+
+- **Celular, Lista ou Mês:** um seletor ao lado de "Legenda" alterna entre a lista e a grade do mês. Na grade, como no Google Agenda e no Calendário do iPhone, cada dia mostra pontinhos na cor do status das pautas (o anel indica feriado). Ao tocar num dia, as pautas aparecem logo abaixo, com o botão "+ Pauta". O formato escolhido fica salvo no aparelho.
+- **Deslizar para trocar de mês:** na grade do celular e em telas de toque, deslizar para a esquerda ou para a direita passa para o mês seguinte ou anterior, com uma transição suave.
+- **Navegação no fim do calendário:** no computador e na grade do celular há "Anterior" e "Próximo" no rodapé do calendário, e não é mais preciso voltar ao topo. Ao trocar de mês por ali, a página sobe até o início do mês novo.
+
 ## 🆕 Versão 2.6
 
 - **Agenda no celular:** a lista não fica mais presa em um mês só. No topo, o botão "Carregar mês anterior" mostra os meses passados, e a tela continua no mesmo ponto em que você estava. No fim da lista, o próximo mês carrega sozinho conforme você rola, um mês por vez, e também há um botão "Carregar próximo mês". Cada mês tem um título ("Novembro 2026"), e um mês sem pautas mostra um atalho para criar a primeira. Escolher mês e ano no seletor volta a lista para o mês escolhido. O limite é de 24 meses para cada lado.
