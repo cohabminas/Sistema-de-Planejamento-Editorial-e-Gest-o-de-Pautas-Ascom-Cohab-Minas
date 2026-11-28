@@ -67,6 +67,24 @@ const TYPE_META = {
   QUENTE: { label: 'Pauta Quente', dotClass: 'bg-red-500', dotHex: '#EF4444', badgeClass: 'bg-surface border-cohab-border' },
   FRIA: { label: 'Pauta Fria', dotClass: 'bg-sky-400', dotHex: '#38BDF8', badgeClass: 'bg-surface border-cohab-border' }
 };
+// Prioridade: cores sólidas, em tons diferentes dos usados em classificação e status
+const PRIORITY_META = {
+  baixa:   { label: 'Baixa',   weight: 1, hex: '#1D4ED8', text: '#FFFFFF', icon: 'fa-angle-down' },
+  media:   { label: 'Média',   weight: 2, hex: '#EAB308', text: '#2B1D00', icon: 'fa-minus' },
+  alta:    { label: 'Alta',    weight: 3, hex: '#EA580C', text: '#1F0B00', icon: 'fa-angle-up' },
+  urgente: { label: 'Urgente', weight: 4, hex: '#B91C1C', text: '#FFFFFF', icon: 'fa-angles-up' }
+};
+const PRIORITY_KEYS = ['baixa', 'media', 'alta', 'urgente'];
+const prioOf = (p) => PRIORITY_META[p?.nivel] ? p.nivel : 'media';
+const prioWeight = (p) => PRIORITY_META[prioOf(p)].weight;
+/** Etiqueta de prioridade (preenchimento integral + tooltip). size: 'sm' | 'md' */
+function priorityTag(nivel, size = 'md') {
+  const k = PRIORITY_META[nivel] ? nivel : 'media';
+  const m = PRIORITY_META[k];
+  return `<span class="prio-tag prio-tag-${size} prio-${k}" data-tip="Prioridade ${m.label.toLowerCase()}" aria-label="Prioridade ${m.label}" role="img">${m.label}</span>`;
+}
+const sortByPriority = (a, b) => (a.status === 'Publicado') - (b.status === 'Publicado') || prioWeight(b) - prioWeight(a) || (a.prioridade || 99) - (b.prioridade || 99);
+
 const STATUS_META = {
   'A Fazer': { dotClass: 'bg-amber-400', dotHex: '#FBBF24', borderClass: 'border-l-amber-400', badgeClass: 'bg-surface border-cohab-border text-cohab-graphite' },
   'Produzindo': { dotClass: 'bg-orange-500', dotHex: '#F97316', borderClass: 'border-l-orange-500', badgeClass: 'bg-surface border-cohab-border text-cohab-graphite' },
@@ -568,6 +586,8 @@ function enterApp() {
   document.body.dataset.role = state.profile.role;
   updateUserChip();
   applyRoleUI();
+  renderPriorityLegend();
+  renderPriorityChoices();
   $('loadingState').innerHTML = LOADING_HTML;
   $('loadingState').classList.remove('hidden');
   TABS.forEach(t => $(`view-${t}`)?.classList.add('hidden'));
@@ -612,6 +632,7 @@ function mapPauta(row) {
     data: row.data,
     tipo: row.tipo,
     prioridade: row.prioridade,
+    nivel: PRIORITY_META[row.nivel] ? row.nivel : 'media',
     status: normalizeLegacyStatus(row.status),
     responsavel: normalizeAssignees(row.responsaveis),
     formato: row.formato || '',
@@ -804,7 +825,7 @@ function matchesSearchAndFilter(pauta) {
   if (!q) return true;
   const st = normalizeLegacyStatus(pauta.status);
   const tipoLabel = pauta.tipo === 'QUENTE' ? 'pauta quente urgente' : 'pauta fria';
-  const prioText = st !== 'Publicado' ? `#${pauta.prioridade || 1} prioridade ${pauta.prioridade || 1}` : 'publicado concluido realizado';
+  const prioText = st !== 'Publicado' ? `prioridade ${PRIORITY_META[prioOf(pauta)].label}` : 'publicado concluido realizado';
   const assignees = normalizeAssignees(pauta.responsavel);
   const day = pauta.data ? String(parseInt(pauta.data.split('-')[2], 10)) : '';
   const monthName = pauta.data ? (MONTH_NAMES[parseInt(pauta.data.split('-')[1], 10) - 1] || '') : '';
@@ -962,7 +983,7 @@ function renderCalendar() {
 
     const dayPautas = state.pautas
       .filter(p => p.data === isoDate && matchesSearchAndFilter(p))
-      .sort((a, b) => (a.status === 'Publicado') - (b.status === 'Publicado') || (a.prioridade || 99) - (b.prioridade || 99));
+      .sort(sortByPriority);
 
     const header = document.createElement('div');
     header.className = 'flex items-center justify-between gap-1 mb-1';
@@ -1001,7 +1022,7 @@ function renderAgenda(grid, daysInMonth, tISO, holidays, editable) {
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const items = state.pautas.filter(p => p.data === iso && matchesSearchAndFilter(p))
-      .sort((a, b) => (a.status === 'Publicado') - (b.status === 'Publicado') || (a.prioridade || 99) - (b.prioridade || 99));
+      .sort(sortByPriority);
     const isToday = iso === tISO;
     if (!items.length && !isToday && !holidays[iso]) continue;
     const isPast = iso < tISO;
@@ -1048,26 +1069,26 @@ function buildCalendarCard(pauta, isPastDay, editable) {
   const assigneeTitle = assignees.length ? `Responsáveis: ${assignees.join(', ')}` : 'Sem designação';
 
   const statusControl = editable ? `
-    <div class="relative flex items-center min-w-0 flex-1" data-dropdown-root>
+    <div class="relative flex items-center min-w-[4.25rem] xl:min-w-[5.75rem] grow shrink basis-0 md:basis-full lg:basis-0" data-dropdown-root>
       <button type="button" onclick="toggleCustomDropdown('statusMenu-${pauta.id}', event)"
         class="w-full h-5 xl:h-6 inline-flex items-center justify-between gap-1 text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 xl:px-2 border ${statusInfo.badgeClass} hover:border-cohab-graphite/40 transition min-w-0">
         <span class="truncate leading-none">${escapeHTML(pauta.status)}</span>
-        <i class="fa-solid fa-chevron-down text-[6.5px] xl:text-[7px] text-cohab-medium shrink-0"></i>
+        <span class="inline-flex md:hidden lg:inline-flex shrink-0"><i class="fa-solid fa-chevron-down text-[6.5px] xl:text-[7px] text-cohab-medium"></i></span>
       </button>
       <div id="statusMenu-${pauta.id}" data-dropdown-menu class="hidden absolute left-0 bottom-full mb-1 w-32 bg-surface border border-cohab-border rounded-lg shadow-lg py-1 z-30">${statusOptionsHTML}</div>
     </div>` : `
-    <span class="flex-1 min-w-0 h-5 xl:h-6 inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
+    <span class="flex-1 min-w-[4.25rem] xl:min-w-[5.75rem] h-5 xl:h-6 inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
 
   card.innerHTML = `
-    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug truncate ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" title="${escapeHTML(pauta.titulo)}">${escapeHTML(pauta.titulo)}</p>
+    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" title="${escapeHTML(pauta.titulo)}">${escapeHTML(pauta.titulo)}</p>
     ${pauta.editoria ? `<p class="mt-0.5 xl:mt-1 text-[9.5px] xl:text-[10px] font-semibold text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria)}</span></p>` : ''}
     ${pauta.formato ? `<p class="mt-0.5 text-[9.5px] xl:text-[10px] text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span></p>` : ''}
-    <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex items-center justify-between gap-1 w-full min-w-0">
+    <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex flex-wrap items-center justify-between gap-1 w-full min-w-0">
       ${statusControl}
-      <div class="flex items-center gap-1 shrink-0">
-        <span title="${typeInfo.label}" class="w-5 h-5 xl:w-6 xl:h-6 inline-flex items-center justify-center rounded-md border ${typeInfo.badgeClass}"><span class="w-1.5 h-1.5 xl:w-2 xl:h-2 rounded-full ${typeInfo.dotClass}"></span></span>
-        <span title="${isPublished ? 'Conteúdo Publicado' : 'Prioridade #' + (pauta.prioridade || 1)}" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] xl:text-[9.5px] font-extrabold leading-none whitespace-nowrap ${isPublished ? 'text-emerald-600' : 'text-cohab-graphite'}">${isPublished ? '<i class="fa-solid fa-check text-[8px]"></i>' : `#${pauta.prioridade || 1}`}</span>
-        <span title="${escapeHTML(assigneeTitle)}" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] xl:text-[9.5px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
+      <div class="flex flex-wrap items-center justify-end gap-1 ml-auto min-w-0 max-w-full">
+        <span data-tip="${typeInfo.label}" class="w-5 h-5 xl:w-6 xl:h-6 inline-flex items-center justify-center rounded-md border ${typeInfo.badgeClass}"><span class="w-1.5 h-1.5 xl:w-2 xl:h-2 rounded-full ${typeInfo.dotClass}"></span></span>
+        <span data-tip="${escapeHTML(assigneeTitle)}" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] xl:text-[9.5px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
+        ${isPublished ? `<span data-tip="Conteúdo publicado" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : priorityTag(pauta.nivel, 'sm')}
       </div>
     </div>`;
   return card;
@@ -1079,29 +1100,19 @@ function buildCalendarCard(pauta, isPastDay, editable) {
 function orderedActive() {
   return state.pautas
     .filter(p => p.status !== 'Publicado')
-    .sort((a, b) => (a.prioridade || 999) - (b.prioridade || 999) || a.data.localeCompare(b.data));
+    .sort((a, b) => prioWeight(b) - prioWeight(a) || a.data.localeCompare(b.data) || (a.prioridade || 999) - (b.prioridade || 999));
 }
 
-async function persistPriorities(orderedIds, motivo = null) {
-  const current = orderedActive();
-  const changed = motivo || orderedIds.some((id, i) => current.find(p => p.id === id)?.prioridade !== i + 1);
-  if (!changed) return true;
-  // aplica localmente para resposta imediata
-  orderedIds.forEach((id, i) => { const p = state.pautas.find(x => x.id === id); if (p) p.prioridade = i + 1; });
-  const res = await dbRun(sb.rpc('reordenar_prioridades', { p_ids: orderedIds, p_motivo: motivo }));
-  return res.ok;
-}
-
-async function normalizeAndPersist(targetId = null, desired = null, motivo = null) {
-  const active = orderedActive();
-  if (targetId && desired !== null) {
-    const idx = active.findIndex(p => p.id === targetId);
-    if (idx !== -1) {
-      const [moved] = active.splice(idx, 1);
-      active.splice(Math.max(0, Math.min(active.length, desired - 1)), 0, moved);
-    }
-  }
-  return persistPriorities(active.map(p => p.id), motivo);
+async function quickChangePriority(id, nivel) {
+  closeAllDropdowns();
+  if (!can.edit() || !PRIORITY_META[nivel]) return;
+  const pauta = state.pautas.find(p => p.id === id);
+  if (!pauta || pauta.nivel === nivel) return;
+  const previous = pauta.nivel;
+  pauta.nivel = nivel;
+  renderAll();
+  const res = await dbRun(sb.from('pautas').update({ nivel }).eq('id', id).select('id').single(), `Prioridade: ${PRIORITY_META[nivel].label}.`);
+  if (!res.ok) { pauta.nivel = previous; renderAll(); }
 }
 
 function setHierarchyFilter(f) { state.hierarchyFilter = f; renderHierarchy(); }
@@ -1117,19 +1128,15 @@ function renderHierarchy() {
 
   const activePautas = state.hierarchyFilter === 'ALL' ? allActive : allActive.filter(p => p.status === state.hierarchyFilter);
   const editable = can.edit();
-  const canReorder = editable && state.hierarchyFilter === 'ALL' && !($('searchInput').value || '').trim();
   list.innerHTML = '';
 
   if (activePautas.length === 0) {
     list.innerHTML = emptyState('fa-layer-group', 'Nenhuma demanda ativa encontrada.', editable ? 'Crie uma nova pauta para começar.' : '');
     return;
   }
-  if (editable && !canReorder) {
-    list.insertAdjacentHTML('beforeend', `<p class="text-[11px] text-cohab-medium"><i class="fa-solid fa-circle-info mr-1"></i>Limpe a busca e o filtro para reordenar com as setas.</p>`);
-  }
 
   const tISO = todayISO();
-  activePautas.forEach((pauta, idx) => {
+  activePautas.forEach((pauta) => {
     const statusInfo = STATUS_META[pauta.status] || STATUS_META['A Fazer'];
     const typeInfo = TYPE_META[pauta.tipo] || TYPE_META.FRIA;
     const assigneesLabel = formatAssigneesFull(pauta.responsavel);
@@ -1138,14 +1145,9 @@ function renderHierarchy() {
     row.className = `rounded-2xl border border-cohab-border border-l-4 ${statusInfo.borderClass} bg-surface p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs`;
     row.innerHTML = `
       <div class="flex items-start gap-3 min-w-0">
-        <div class="flex flex-col items-center gap-0.5 shrink-0">
-          ${canReorder ? `<button type="button" onclick="movePriority('${pauta.id}', -1)" ${idx === 0 ? 'disabled' : ''} title="Subir prioridade" class="w-6 h-5 rounded bg-cohab-bg hover:bg-cohab-border/70 disabled:opacity-30 text-cohab-graphite text-[10px] flex items-center justify-center"><i class="fa-solid fa-chevron-up"></i></button>` : ''}
-          <span class="text-xs font-extrabold text-cohab-terracotta">#${pauta.prioridade || idx + 1}</span>
-          ${canReorder ? `<button type="button" onclick="movePriority('${pauta.id}', 1)" ${idx === activePautas.length - 1 ? 'disabled' : ''} title="Descer prioridade" class="w-6 h-5 rounded bg-cohab-bg hover:bg-cohab-border/70 disabled:opacity-30 text-cohab-graphite text-[10px] flex items-center justify-center"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
-        </div>
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h4 class="font-extrabold text-sm text-cohab-graphiteDark">${escapeHTML(pauta.titulo)}</h4>
+            <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${escapeHTML(pauta.titulo)}</h4>
             <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${overdue ? 'bg-red-50 text-red-700 border-red-200' : 'text-cohab-medium bg-cohab-bg border-cohab-border'}"><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(pauta.data)}${overdue ? ' • atrasada' : ''}</span>
             ${assigneesLabel ? `<span class="text-[11px] font-bold text-cohab-graphite bg-cohab-bg px-2 py-0.5 rounded-md border border-cohab-border inline-flex items-center gap-1"><i class="fa-solid fa-users text-[9px] text-cohab-terracotta"></i>${escapeHTML(assigneesLabel)}</span>` : ''}
           </div>
@@ -1166,36 +1168,22 @@ function renderHierarchy() {
             ${Object.keys(STATUS_META).map(st => `<button type="button" onclick="quickChangeStatus('${pauta.id}', '${st}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${pauta.status === st ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full ${STATUS_META[st].dotClass}"></span>${st}</button>`).join('')}
           </div>
         </div>` : `<span class="h-8 inline-flex items-center gap-2 rounded-xl px-3 border ${statusInfo.badgeClass} text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${statusInfo.dotClass}"></span>${escapeHTML(pauta.status)}</span>`}
-        <span title="${typeInfo.label}" class="w-8 h-8 inline-flex items-center justify-center rounded-xl border ${typeInfo.badgeClass}"><span class="w-2.5 h-2.5 rounded-full ${typeInfo.dotClass}"></span></span>
+        <span data-tip="${typeInfo.label}" class="w-8 h-8 inline-flex items-center justify-center rounded-xl border ${typeInfo.badgeClass}"><span class="w-2.5 h-2.5 rounded-full ${typeInfo.dotClass}"></span></span>
+        ${editable ? `
+        <div class="relative flex items-center" data-dropdown-root>
+          <button type="button" onclick="toggleCustomDropdown('prioLevelMenu-${pauta.id}', event)" aria-label="Alterar prioridade" class="h-8 inline-flex items-center gap-1 rounded-xl hover:opacity-90 transition">
+            ${priorityTag(pauta.nivel, 'md').replace('</span>', ' <i class="fa-solid fa-chevron-down text-[8px] opacity-80"></i></span>')}
+          </button>
+          <div id="prioLevelMenu-${pauta.id}" data-dropdown-menu class="hidden absolute right-0 top-full mt-1 w-36 bg-surface border border-cohab-border rounded-xl shadow-lg py-1 z-30">
+            ${[...PRIORITY_KEYS].reverse().map(k => `<button type="button" onclick="quickChangePriority('${pauta.id}', '${k}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${prioOf(pauta) === k ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-3 h-3 rounded prio-${k}"></span>${PRIORITY_META[k].label}</button>`).join('')}
+          </div>
+        </div>` : priorityTag(pauta.nivel, 'md')}
         <button type="button" onclick="openPautaModal('${pauta.id}')" class="h-8 px-3 rounded-xl bg-cohab-bg hover:bg-cohab-border/70 text-cohab-graphite text-xs font-bold border border-cohab-border transition inline-flex items-center gap-1.5">
           <i class="fa-solid ${editable ? 'fa-pen' : 'fa-eye'}"></i> ${editable ? 'Editar' : 'Ver'}
         </button>
       </div>`;
     list.appendChild(row);
   });
-}
-
-async function movePriority(id, delta) {
-  if (!can.edit()) return;
-  const active = orderedActive();
-  const index = active.findIndex(p => p.id === id);
-  const target = index + delta;
-  if (index < 0 || target < 0 || target >= active.length) return;
-  [active[index], active[target]] = [active[target], active[index]];
-  const moved = active[target];
-  const ok = await persistPriorities(active.map(p => p.id), `Ordem de prioridade atualizada para "${moved.titulo}" (#${target + 1}).`);
-  renderAll();
-  if (ok) scheduleReload();
-}
-
-async function sortByHotAndDate() {
-  if (!can.edit()) return;
-  const active = state.pautas.filter(p => p.status !== 'Publicado');
-  active.sort((a, b) => (a.tipo !== b.tipo ? (a.tipo === 'QUENTE' ? -1 : 1) : a.data.localeCompare(b.data)));
-  const ok = await persistPriorities(active.map(p => p.id), 'Demandas ativas reordenadas automaticamente por Pautas Quentes + Data.');
-  if (ok) showToast('Prioridades reorganizadas por Quentes + Data!');
-  renderAll();
-  scheduleReload();
 }
 
 async function quickChangeStatus(pautaId, newStatus) {
@@ -1214,7 +1202,6 @@ async function quickChangeStatus(pautaId, newStatus) {
     return;
   }
   if (newStatus === 'Publicado') showToast(`"${pauta.titulo}" publicada! Movida para Realizados.`);
-  await normalizeAndPersist();
   scheduleReload();
 }
 
@@ -1343,6 +1330,7 @@ function promoteSuggestionToPauta(sugId) {
   setFormatoSelectValue('pautaFormato', sug.formato || '');
   renderEditoriaOptions(sug.editoria || 'Serviços');
   $('pautaDescricao').value = sug.descricao || '';
+  requestAnimationFrame(() => autoGrow($('pautaDescricao')));
   const radio = document.querySelector(`input[name="pautaTipo"][value="${sug.tipo}"]`);
   if (radio) radio.checked = true;
   setTimeout(() => $('pautaData').focus(), 80);
@@ -1457,10 +1445,74 @@ async function addManualLogNote(event) {
 // =============================================================================
 // MODAL DE PAUTA
 // =============================================================================
+function renderPriorityChoices() {
+  const group = $('pautaNivelGroup');
+  if (!group || group.childElementCount) return;
+  group.innerHTML = PRIORITY_KEYS.map(k => `
+    <label class="cursor-pointer min-w-0" data-tip="Prioridade ${PRIORITY_META[k].label.toLowerCase()}">
+      <input type="radio" name="pautaNivel" value="${k}" class="peer sr-only" />
+      <div class="choice-chip prio-chip prio-chip-${k}"><span class="w-2.5 h-2.5 rounded-sm prio-${k} shrink-0"></span><span class="truncate">${PRIORITY_META[k].label}</span></div>
+    </label>`).join('');
+}
+
+function setModalPriority(nivel) {
+  renderPriorityChoices();
+  const r = document.querySelector(`input[name="pautaNivel"][value="${PRIORITY_META[nivel] ? nivel : 'media'}"]`);
+  if (r) r.checked = true;
+}
+
+function renderPriorityLegend() {
+  const el = $('priorityLegend');
+  if (!el || el.childElementCount) return;
+  el.innerHTML = PRIORITY_KEYS.map(k => priorityTag(k, 'xs')).join('');
+}
+
+// Caixas de texto que crescem com o conteúdo (sem impedir o ajuste manual)
+function autoGrow(el) {
+  if (!el) return;
+  const min = parseFloat(getComputedStyle(el).minHeight) || 0;
+  el.style.height = 'auto';
+  el.style.height = Math.max(min, Math.min(el.scrollHeight + 2, window.innerHeight * 0.6)) + 'px';
+}
+document.addEventListener('input', (e) => { if (e.target.matches?.('textarea[data-autogrow]')) autoGrow(e.target); });
+
+// Tooltip leve e acessível para elementos com data-tip (não é cortado por containers com overflow)
+(function setupTooltips() {
+  let tip = null, current = null;
+  const ensure = () => {
+    if (tip) return tip;
+    tip = document.createElement('div');
+    tip.className = 'app-tooltip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+    return tip;
+  };
+  const show = (el) => {
+    const text = el.getAttribute('data-tip');
+    if (!text) return;
+    current = el;
+    const t = ensure();
+    t.textContent = text;
+    t.classList.add('visible');
+    const r = el.getBoundingClientRect();
+    const tw = t.offsetWidth, th = t.offsetHeight;
+    let top = r.top - th - 6;
+    if (top < 4) top = r.bottom + 6;
+    const left = Math.max(4, Math.min(window.innerWidth - tw - 4, r.left + r.width / 2 - tw / 2));
+    t.style.top = `${top}px`; t.style.left = `${left}px`;
+  };
+  const hide = () => { current = null; tip?.classList.remove('visible'); };
+  document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && el !== current) show(el); else if (!el && current) hide(); });
+  document.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-tip]'); if (el) show(el); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, true);
+  document.addEventListener('click', hide, true);
+})();
+
 function selectModalStatus(statusVal) {
   $('pautaStatus').value = statusVal;
   document.querySelectorAll('.modal-status-btn').forEach(btn => btn.classList.toggle('selected', btn.dataset.statusVal === statusVal));
-  $('modalActiveMetaRow').querySelector('.col-span-2').classList.toggle('hidden', statusVal === 'Publicado');
+  $('pautaNivelRow').classList.toggle('hidden', statusVal === 'Publicado');
 }
 
 function renderAssigneeOptions() {
@@ -1522,7 +1574,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaId').value = pauta.id;
     $('pautaTitulo').value = pauta.titulo;
     $('pautaData').value = pauta.data;
-    $('pautaPrioridade').value = pauta.prioridade || 1;
+    setModalPriority(prioOf(pauta));
     selectModalStatus(pauta.status);
     modalAssignees = [...pauta.responsavel];
     setFormatoSelectValue('pautaFormato', pauta.formato || '');
@@ -1546,7 +1598,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaTitulo').value = '';
     $('pautaData').value = prefillDate || (currentYear === new Date().getFullYear() && currentMonth === new Date().getMonth()
       ? todayISO() : `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`);
-    $('pautaPrioridade').value = state.pautas.filter(p => p.status !== 'Publicado').length + 1;
+    setModalPriority('media');
     selectModalStatus('A Fazer');
     modalAssignees = state.profile?.nome ? [state.profile.nome] : [];
     setFormatoSelectValue('pautaFormato', '');
@@ -1565,6 +1617,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
   $('pautaCancelBtn').textContent = editable ? 'Cancelar' : 'Fechar';
   renderModalAssigneesList();
   openModal('pautaModal');
+  requestAnimationFrame(() => autoGrow($('pautaDescricao')));
   if (editable) setTimeout(() => $('pautaTitulo').focus(), 60);
 }
 
@@ -1581,7 +1634,8 @@ async function savePauta(event) {
   if (!titulo || !data) { showToast('Preencha título e data.', 'error'); return; }
 
   const tipo = document.querySelector('input[name="pautaTipo"]:checked')?.value || 'FRIA';
-  const prioridade = Math.max(1, Math.min(999, parseInt($('pautaPrioridade').value, 10) || 1));
+  const nivel = document.querySelector('input[name="pautaNivel"]:checked')?.value;
+  if (!PRIORITY_META[nivel]) { showToast('Selecione a prioridade.', 'error'); return; }
   const status = $('pautaStatus').value;
 
   const customPending = $('pautaResponsavel').value === 'CUSTOM' ? $('pautaResponsavelCustom').value.trim() : '';
@@ -1597,7 +1651,7 @@ async function savePauta(event) {
   }
 
   const payload = {
-    titulo, data, tipo, prioridade, status,
+    titulo, data, tipo, nivel, status,
     responsaveis: [...modalAssignees].slice(0, 20),
     formato: $('pautaFormato').value || null,
     editoria,
@@ -1606,13 +1660,11 @@ async function savePauta(event) {
 
   const btn = $('pautaSaveBtn');
   setButtonLoading(btn, true, 'Salvando…');
-  let targetId = id;
   let res;
   if (id) {
     res = await dbRun(sb.from('pautas').update(payload).eq('id', id).select().single(), 'Pauta atualizada!');
   } else {
     res = await dbRun(sb.from('pautas').insert(payload).select().single(), 'Nova pauta criada!');
-    if (res.ok) targetId = res.data.id;
   }
   setButtonLoading(btn, false);
   if (!res.ok) return;
@@ -1624,7 +1676,6 @@ async function savePauta(event) {
 
   if (fromSugId) await sb.from('sugestoes').delete().eq('id', fromSugId);
 
-  await normalizeAndPersist(status !== 'Publicado' ? targetId : null, prioridade);
   closePautaModal();
 
   const [py, pm] = data.split('-').map(Number);
@@ -1644,7 +1695,6 @@ function deleteCurrentPauta() {
     state.pautas = state.pautas.filter(p => p.id !== id);
     pautas = state.pautas;
     closePautaModal();
-    await normalizeAndPersist();
     await loadAll();
   }, 'Excluir');
 }
@@ -1792,7 +1842,8 @@ async function adminFn(action, payload = {}) {
 async function verifyTrustedDevice(userId) {
   const token = localStorage.getItem(TRUST_PREFIX + userId);
   if (!token) return { ok: false, reason: 'none' };
-  const res = await callFn('verify_device', { token }, { silent: true });
+  let res = await callFn('verify_device', { token }, { silent: true });
+  if (!res.ok) res = await callFn('verify_device', { token }, { silent: true }); // falha de rede: tenta mais uma vez
   if (res.ok && res.data?.ok) return { ok: true };
   if (res.ok) localStorage.removeItem(TRUST_PREFIX + userId); // recusado pelo servidor
   return { ok: false, reason: res.data?.reason || 'error' };
@@ -1800,13 +1851,26 @@ async function verifyTrustedDevice(userId) {
 
 async function trustThisDevice() {
   const { data: { user } } = await sb.auth.getUser();
-  if (!user) return;
-  const res = await callFn('trust_device', {}, { silent: true });
-  if (res.ok && res.data?.token) {
-    localStorage.setItem(TRUST_PREFIX + user.id, res.data.token);
-    localStorage.setItem(TRUST_PREFIX + 'id:' + user.id, res.data.device_id);
-    showToast(`Dispositivo confiável por 30 dias (${res.data.label}).`);
+  if (!user) return false;
+  let res = await callFn('trust_device', {}, { silent: true });
+  if (!res.ok) {
+    // a sessão aal2 pode ainda não ter sido propagada: renova e tenta de novo
+    await sb.auth.refreshSession().catch(() => {});
+    res = await callFn('trust_device', {}, { silent: true });
   }
+  if (res.ok && res.data?.token) {
+    try {
+      localStorage.setItem(TRUST_PREFIX + user.id, res.data.token);
+      localStorage.setItem(TRUST_PREFIX + 'id:' + user.id, res.data.device_id);
+    } catch (_) {
+      showToast('O navegador bloqueou o armazenamento local; o código será pedido no próximo acesso.', 'error');
+      return false;
+    }
+    showToast(`Dispositivo confiável por 30 dias (${res.data.label}).`);
+    return true;
+  }
+  showToast(`Não foi possível lembrar este dispositivo: ${res.error || 'tente novamente'}.`, 'error');
+  return false;
 }
 
 async function renderTrustedDevices() {
@@ -1860,18 +1924,20 @@ function revokeAllMyDevices() {
 function currentTheme() { return document.documentElement.classList.contains('dark') ? 'escuro' : 'claro'; }
 
 function applyTheme(tema) {
-  document.documentElement.classList.toggle('dark', tema === 'escuro');
+  const dark = tema === 'escuro';
+  document.documentElement.classList.toggle('dark', dark);
   document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
-    const dark = tema === 'escuro';
-    btn.innerHTML = `<i class="fa-solid ${dark ? 'fa-sun' : 'fa-moon'}"></i>`;
-    btn.title = dark ? 'Usar tema claro' : 'Usar tema escuro';
-    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-checked', dark ? 'true' : 'false');
+    btn.classList.toggle('is-on', dark);
+    const icon = btn.querySelector('[data-theme-icon]');
+    if (icon) icon.className = `${dark ? 'fa-solid fa-moon' : 'fa-regular fa-moon'} w-4`;
   });
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = tema === 'escuro' ? '#1E2023' : '#B84231';
+  if (meta) meta.content = dark ? '#1E2023' : '#B84231';
 }
 
-function toggleTheme() {
+function toggleTheme(event) {
+  event?.stopPropagation(); // mantém o menu aberto para ver o resultado
   const next = currentTheme() === 'escuro' ? 'claro' : 'escuro';
   applyTheme(next);
   try { localStorage.setItem(THEME_KEY, next); } catch (_) { /* noop */ }
@@ -2089,7 +2155,7 @@ function exportToExcel(event) {
   const startStr = $('excelStartDate').value, endStr = $('excelEndDate').value;
   if (!validRange(startStr, endStr)) return;
   const items = state.pautas.filter(p => p.data >= startStr && p.data <= endStr)
-    .sort((a, b) => a.data.localeCompare(b.data) || (a.prioridade || 99) - (b.prioridade || 99));
+    .sort((a, b) => a.data.localeCompare(b.data) || prioWeight(b) - prioWeight(a));
   // Neutraliza injeção de fórmulas (CSV/Excel injection)
   const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return escapeHTML(s); };
   const rowsHTML = !items.length
@@ -2101,7 +2167,7 @@ function exportToExcel(event) {
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.editoria || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.formato || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${p.tipo === 'QUENTE' ? 'Pauta Quente' : 'Pauta Fria'}</td>
-        <td style="padding:8px;border:1px solid #DDD;">${p.status === 'Publicado' ? '-' : '#' + (p.prioridade || 1)}</td>
+        <td style="padding:8px;border:1px solid #DDD;">${p.status === 'Publicado' ? '-' : PRIORITY_META[prioOf(p)].label}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.status)}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(formatAssigneesFull(p.responsavel) || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.descricao || '')}</td>
@@ -2175,7 +2241,7 @@ function generateCalendarPNG(event) {
     ctx.fillText(String(d.getDate()), x + 10, y + 22);
     if (!inRange) return;
 
-    const dayItems = state.pautas.filter(p => p.data === iso).sort((a, b) => (a.prioridade || 99) - (b.prioridade || 99));
+    const dayItems = state.pautas.filter(p => p.data === iso).sort(sortByPriority);
     let cursorY = y + 32;
     dayItems.slice(0, 3).forEach(item => {
       const st = STATUS_META[item.status] || STATUS_META['A Fazer'];
@@ -2189,7 +2255,7 @@ function generateCalendarPNG(event) {
       ctx.fillStyle = '#666666'; ctx.font = '600 9px Inter, sans-serif';
       const a = item.responsavel;
       const initials = a.length ? `${getPersonInitials(a[0])}${a.length > 1 ? ' +' + (a.length - 1) : ''}` : '';
-      ctx.fillText(`${item.status}${item.status !== 'Publicado' ? ' • #' + (item.prioridade || 1) : ''}${initials ? ' • ' + initials : ''}`, x + 17, cursorY + 30);
+      ctx.fillText(`${item.status}${item.status !== 'Publicado' ? ' • ' + PRIORITY_META[prioOf(item)].label : ''}${initials ? ' • ' + initials : ''}`, x + 17, cursorY + 30);
       ctx.fillStyle = tp.dotHex; ctx.beginPath(); ctx.arc(x + colW - 16, cursorY + 12, 3.5, 0, Math.PI * 2); ctx.fill();
       cursorY += cardH + 5;
     });
