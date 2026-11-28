@@ -1150,8 +1150,8 @@ function renderHierarchy() {
   if (!list) return;
   const allActive = orderedActive().filter(matchesSearchAndFilter);
   $('hierarchyStatusFilter').innerHTML = ['ALL', 'A Fazer', 'Produzindo', 'Aprovado'].map(f => `
-    <button type="button" onclick="setHierarchyFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${state.hierarchyFilter === f ? 'bg-cohab-ink text-white border-cohab-graphite' : 'bg-surface text-cohab-graphite border-cohab-border hover:bg-cohab-bg'}">
-      ${f !== 'ALL' ? `<span class="inline-block w-2 h-2 rounded-full ${STATUS_META[f].dotClass} mr-1"></span>` : ''}${f === 'ALL' ? 'Todas' : f}
+    <button type="button" onclick="setHierarchyFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${state.hierarchyFilter === f ? 'is-selected bg-cohab-ink text-white border-cohab-graphite' : 'bg-surface text-cohab-graphite border-cohab-border hover:bg-cohab-bg'}">
+      ${f !== 'ALL' ? `<span class="status-dot inline-block w-2 h-2 rounded-full ${STATUS_META[f].dotClass} mr-1"></span>` : ''}${f === 'ALL' ? 'Todas' : f}
     </button>`).join('');
 
   const activePautas = state.hierarchyFilter === 'ALL' ? allActive : allActive.filter(p => p.status === state.hierarchyFilter);
