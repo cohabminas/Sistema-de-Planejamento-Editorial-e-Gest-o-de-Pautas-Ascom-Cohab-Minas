@@ -39,6 +39,14 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.2
+
+- **Prioridade por nível:** as posições numéricas (#1, #2, #3) viraram etiquetas coloridas — **Baixa** (azul), **Média** (amarelo), **Alta** (laranja) e **Urgente** (vermelho). A etiqueta fica por último no card, mostra o nome ao passar o mouse e pode ser trocada direto na aba Prioridades. A lista é ordenada por nível e depois por data. Na migração, as 3 primeiras demandas ativas viraram "Alta" e as demais "Média"; a coluna numérica antiga foi mantida no banco.
+- **Caixas de texto e cards:** o briefing tem altura mínima, cresce com o texto e só redimensiona na vertical. Nos cards do calendário, status e etiquetas quebram linha em vez de cortar o texto, e o título usa até 2 linhas. Validado de 320 px a 1920 px, nos temas claro e escuro.
+- **2 etapas / dispositivo confiável:** os arquivos agora são carregados com versão (`?v=2.2.0`), então o navegador não usa mais uma cópia antiga do sistema (essa era a causa de o "lembrar por 30 dias" ser ignorado). Se o registro do dispositivo falhar, aparece um aviso em vez de falhar em silêncio. Remover um cadastro de 2FA **não concluído** não apaga mais os dispositivos confiáveis. A confiança continua após fechar o navegador ou sair da conta; só se perde em modo anônimo ou se o navegador estiver configurado para apagar os dados do site ao fechar.
+- **Tema:** o claro é o padrão; o escuro fica em *menu do usuário → Tema escuro*.
+- **Banco:** rode `supabase/migrations/003_prioridade_niveis_dispositivos.sql` em bancos criados antes da v2.2 (já incluída no `schema.sql`).
+
 ## 🆕 Versão 2.1
 
 - **Usuários novos já entram ativos** e com o papel escolhido no cadastro (Leitor, Editor ou Administrador).

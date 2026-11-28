@@ -18,10 +18,10 @@
   <script>
     try {
       var t = localStorage.getItem('cohab-theme');
-      if (t === 'escuro' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css" />
+  <link rel="stylesheet" href="assets/css/app.css?v=2.2.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -61,7 +61,6 @@
   <!-- TELA DE LOGIN                                                         -->
   <!-- ===================================================================== -->
   <section id="authScreen" class="hidden relative min-h-screen items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-cohab-bg via-surface to-cohab-terracottaLight">
-    <button type="button" onclick="toggleTheme()" data-theme-toggle title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro" class="theme-toggle absolute top-4 right-4"><i class="fa-solid fa-moon"></i></button>
     <div class="w-full max-w-4xl bg-surface rounded-3xl shadow-2xl border border-cohab-border overflow-hidden grid md:grid-cols-5">
 
       <!-- Painel institucional -->
@@ -207,8 +206,6 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" onclick="toggleTheme()" data-theme-toggle title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro" class="theme-toggle"><i class="fa-solid fa-moon"></i></button>
-
           <button type="button" data-requires="edit" onclick="openPautaModal()" title="Nova pauta (N)" class="btn-primary h-9 px-3.5 text-xs sm:text-sm">
             <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Nova Pauta</span>
           </button>
@@ -230,6 +227,10 @@
               </div>
               <button type="button" onclick="openAccountModal()" class="menu-item"><i class="fa-regular fa-user w-4"></i> Minha conta e segurança</button>
               <button type="button" onclick="openShortcutsHelp()" class="menu-item"><i class="fa-regular fa-keyboard w-4"></i> Atalhos de teclado</button>
+              <button type="button" onclick="toggleTheme(event)" data-theme-toggle role="menuitemcheckbox" aria-checked="false" class="menu-item justify-between">
+                <span class="flex items-center gap-2"><i class="fa-regular fa-moon w-4" data-theme-icon></i> Tema escuro</span>
+                <span class="theme-switch" aria-hidden="true"><span class="theme-switch-knob"></span></span>
+              </button>
               <div class="border-t border-cohab-border my-1"></div>
               <button type="button" onclick="signOut()" class="menu-item text-cohab-terracotta"><i class="fa-solid fa-arrow-right-from-bracket w-4"></i> Sair</button>
             </div>
@@ -258,7 +259,7 @@
 
           <div id="searchOverlayPanel" onmouseenter="openSearchOverlay(false)" class="search-overlay-panel opacity-0 scale-x-95 pointer-events-none invisible absolute inset-1.5 bg-surface rounded-lg z-20 flex items-center px-3 gap-2.5 border border-cohab-terracotta/40 shadow-md">
             <i class="fa-solid fa-magnifying-glass text-cohab-terracotta text-sm shrink-0"></i>
-            <input type="search" id="searchInput" oninput="applyFilters()" onblur="handleSearchBlur()" onkeydown="if(event.key==='Escape'){ closeSearchOverlay(true); }" maxlength="120" placeholder="Pesquisar por título, editoria, quente/fria, status, #prioridade, responsável, dia ou formato..." class="w-full bg-transparent text-xs sm:text-sm font-medium text-cohab-graphite placeholder-cohab-medium/75 focus:outline-none" />
+            <input type="search" id="searchInput" oninput="applyFilters()" onblur="handleSearchBlur()" onkeydown="if(event.key==='Escape'){ closeSearchOverlay(true); }" maxlength="120" placeholder="Pesquisar por título, editoria, quente/fria, status, prioridade, responsável, dia ou formato..." class="w-full bg-transparent text-xs sm:text-sm font-medium text-cohab-graphite placeholder-cohab-medium/75 focus:outline-none" />
             <button type="button" id="clearSearchBtn" onclick="clearSearchInput()" class="hidden text-xs font-bold text-cohab-medium hover:text-cohab-terracotta px-2 py-1 rounded-md hover:bg-cohab-bg transition shrink-0">Limpar</button>
             <button type="button" onclick="closeSearchOverlay(true)" title="Fechar busca" class="w-7 h-7 rounded-lg flex items-center justify-center text-cohab-medium hover:text-cohab-graphite hover:bg-cohab-bg transition shrink-0"><i class="fa-solid fa-xmark text-xs"></i></button>
           </div>
@@ -315,6 +316,8 @@
             <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-orange-500"></span>Produzindo</span>
             <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-purple-500"></span>Aprovado</span>
             <span class="inline-flex items-center gap-1"><span class="w-1 h-3 rounded-sm bg-emerald-500"></span>Publicado</span>
+            <span class="text-cohab-border">|</span>
+            <span id="priorityLegend" class="inline-flex flex-wrap items-center gap-1"></span>
           </div>
         </div>
 
@@ -338,11 +341,8 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-cohab-border">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-arrow-down-wide-short text-cohab-terracotta"></i> Prioridades de Produção</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento (A Fazer, Produzindo e Aprovado). Ao marcar como Publicado, vão automaticamente para Realizados.</p>
+            <p class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento, ordenados por prioridade (urgente → baixa) e data. Ao marcar como Publicado, vão para Realizados.</p>
           </div>
-          <button type="button" data-requires="edit" onclick="sortByHotAndDate()" class="text-xs font-bold px-3.5 py-2 rounded-xl bg-cohab-bg hover:bg-cohab-border/60 text-cohab-graphite border border-cohab-border transition flex items-center gap-2 self-start sm:self-auto">
-            <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span> Priorizar Quentes + Data
-          </button>
         </div>
         <div id="hierarchyStatusFilter" class="mt-4 flex flex-wrap gap-1.5"></div>
         <div id="hierarchyList" class="mt-3 space-y-3"></div>
@@ -417,7 +417,7 @@
             <option value="EDIÇÃO">Edições</option>
             <option value="EXCLUSÃO">Exclusões</option>
             <option value="STATUS">Mudanças de Status</option>
-            <option value="HIERARQUIA">Hierarquia</option>
+            <option value="HIERARQUIA">Prioridade</option>
             <option value="SUGESTÃO">Sugestões</option>
             <option value="NOTA">Notas Manuais</option>
             <option value="USUÁRIO">Usuários</option>
@@ -756,9 +756,9 @@
           <div id="modalActiveMetaRow" class="pb-3 border-b border-dashed border-cohab-border">
             <div class="flex items-center justify-between mb-1.5">
               <label class="block text-[11px] font-bold text-cohab-medium">Classificação da Pauta</label>
-              <span class="text-[10px] font-semibold text-cohab-medium">Define o nível de urgência</span>
+              <span class="text-[10px] font-semibold text-cohab-medium">Pauta quente tem gancho imediato</span>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="grid grid-cols-2 gap-2">
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
                 <div class="choice-chip"><span class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span><span class="truncate">Pauta Quente</span></div>
@@ -767,11 +767,14 @@
                 <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
                 <div class="choice-chip"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span><span class="truncate">Pauta Fria</span></div>
               </label>
-              <div class="col-span-2 flex items-center justify-between gap-2 bg-cohab-bg/40 border border-cohab-border rounded-xl px-2.5 h-9">
-                <label for="pautaPrioridade" class="text-xs font-bold text-cohab-graphite whitespace-nowrap">Prioridade (#)</label>
-                <input type="number" id="pautaPrioridade" min="1" max="999" value="1" required class="always-spin h-7 w-16 rounded-lg border border-cohab-border bg-surface px-1 text-xs font-extrabold text-center text-cohab-terracotta focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/25 focus:border-cohab-terracotta shrink-0" />
-              </div>
             </div>
+          </div>
+          <div id="pautaNivelRow" class="pb-3 border-b border-dashed border-cohab-border">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[11px] font-bold text-cohab-medium">Prioridade</label>
+              <span class="text-[10px] font-semibold text-cohab-medium">Define o nível de urgência</span>
+            </div>
+            <div id="pautaNivelGroup" class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Prioridade"></div>
           </div>
           <div>
             <label class="block text-[11px] font-bold text-cohab-medium mb-1.5">Status de Produção</label>
@@ -818,7 +821,7 @@
 
         <section class="card-section space-y-2">
           <div class="section-head"><span class="section-num">5</span><h4>Briefing e Roteiro</h4></div>
-          <textarea id="pautaDescricao" rows="3" maxlength="5000" placeholder="Descreva os detalhes da pauta, porta-vozes, roteiro ou orientações..." class="input-base"></textarea>
+          <textarea id="pautaDescricao" rows="4" maxlength="5000" data-autogrow placeholder="Descreva os detalhes da pauta, porta-vozes, roteiro ou orientações..." class="input-base textarea-base"></textarea>
         </section>
         </fieldset>
 
@@ -850,7 +853,7 @@
   </svg>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js"></script>
-  <script src="assets/js/app.js"></script>
+  <script src="assets/js/config.js?v=2.2.0"></script>
+  <script src="assets/js/app.js?v=2.2.0"></script>
 </body>
 </html>
