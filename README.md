@@ -39,6 +39,10 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.6
+
+- **Agenda no celular:** a lista não fica mais presa em um mês só. No topo, o botão "Carregar mês anterior" mostra os meses passados, e a tela continua no mesmo ponto em que você estava. No fim da lista, o próximo mês carrega sozinho conforme você rola, um mês por vez, e também há um botão "Carregar próximo mês". Cada mês tem um título ("Novembro 2026"), e um mês sem pautas mostra um atalho para criar a primeira. Escolher mês e ano no seletor volta a lista para o mês escolhido. O limite é de 24 meses para cada lado.
+
 ## 🆕 Versão 2.5
 
 - **Seleção no formulário:** as opções de prioridade não têm mais contorno branco em volta do ícone. Pauta quente selecionada ganha borda e fundo suave laranja, e pauta fria, borda e fundo azul-claro.
