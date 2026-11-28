@@ -83,6 +83,16 @@ function priorityTag(nivel, size = 'md') {
   const m = PRIORITY_META[k];
   return `<span class="prio-tag prio-tag-${size} prio-${k}" data-tip="Prioridade ${m.label.toLowerCase()}" aria-label="Prioridade ${m.label}" role="img">${m.label}</span>`;
 }
+/** Ícone compacto de prioridade: barras de sinal (1, 2 ou 3) ou alerta para urgente. Forma + cor + tooltip. */
+function priorityIcon(nivel) {
+  const k = PRIORITY_META[nivel] ? nivel : 'media';
+  const label = `Prioridade ${PRIORITY_META[k].label.toLowerCase()}`;
+  if (k === 'urgente') return `<span class="prio-icon prio-icon-urgente" data-tip="${label}" role="img" aria-label="${label}">!</span>`;
+  const lit = { baixa: 1, media: 2, alta: 3 }[k];
+  return `<span class="prio-icon prio-bars prio-bars-${k}" data-tip="${label}" role="img" aria-label="${label}">${[1, 2, 3].map(i => `<span class="${i <= lit ? 'on' : ''}"></span>`).join('')}</span>`;
+}
+/** Chama para pauta quente; pauta fria (padrão) não leva ícone, para reduzir ruído. */
+const hotIcon = (tipo) => tipo === 'QUENTE' ? '<i class="fa-solid fa-fire hot-icon" data-tip="Pauta quente" role="img" aria-label="Pauta quente"></i> ' : '';
 const sortByPriority = (a, b) => (a.status === 'Publicado') - (b.status === 'Publicado') || prioWeight(b) - prioWeight(a) || (a.prioridade || 99) - (b.prioridade || 99);
 
 const STATUS_META = {
@@ -1046,7 +1056,6 @@ function renderAgenda(grid, daysInMonth, tISO, holidays, editable) {
 
 function buildCalendarCard(pauta, isPastDay, editable) {
   const statusInfo = STATUS_META[pauta.status] || STATUS_META['A Fazer'];
-  const typeInfo = TYPE_META[pauta.tipo] || TYPE_META.FRIA;
   const isPublished = pauta.status === 'Publicado';
   const assignees = normalizeAssignees(pauta.responsavel);
 
@@ -1080,15 +1089,14 @@ function buildCalendarCard(pauta, isPastDay, editable) {
     <span class="flex-1 min-w-[4.25rem] xl:min-w-[5.75rem] h-5 xl:h-6 inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
 
   card.innerHTML = `
-    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" title="${escapeHTML(pauta.titulo)}">${escapeHTML(pauta.titulo)}</p>
+    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" title="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
     ${pauta.editoria ? `<p class="mt-0.5 xl:mt-1 text-[9.5px] xl:text-[10px] font-semibold text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria)}</span></p>` : ''}
     ${pauta.formato ? `<p class="mt-0.5 text-[9.5px] xl:text-[10px] text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span></p>` : ''}
     <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex flex-wrap items-center justify-between gap-1 w-full min-w-0">
       ${statusControl}
       <div class="flex flex-wrap items-center justify-end gap-1 ml-auto min-w-0 max-w-full">
-        <span data-tip="${typeInfo.label}" class="w-5 h-5 xl:w-6 xl:h-6 inline-flex items-center justify-center rounded-md border ${typeInfo.badgeClass}"><span class="w-1.5 h-1.5 xl:w-2 xl:h-2 rounded-full ${typeInfo.dotClass}"></span></span>
         <span data-tip="${escapeHTML(assigneeTitle)}" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] xl:text-[9.5px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
-        ${isPublished ? `<span data-tip="Conteúdo publicado" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : priorityTag(pauta.nivel, 'sm')}
+        ${isPublished ? `<span data-tip="Conteúdo publicado" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="h-5 xl:h-6 min-w-5 xl:min-w-6 inline-flex items-center justify-center">${priorityIcon(pauta.nivel)}</span>`}
       </div>
     </div>`;
   return card;
@@ -1138,7 +1146,6 @@ function renderHierarchy() {
   const tISO = todayISO();
   activePautas.forEach((pauta) => {
     const statusInfo = STATUS_META[pauta.status] || STATUS_META['A Fazer'];
-    const typeInfo = TYPE_META[pauta.tipo] || TYPE_META.FRIA;
     const assigneesLabel = formatAssigneesFull(pauta.responsavel);
     const overdue = pauta.data < tISO;
     const row = document.createElement('div');
@@ -1147,7 +1154,7 @@ function renderHierarchy() {
       <div class="flex items-start gap-3 min-w-0">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${escapeHTML(pauta.titulo)}</h4>
+            <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</h4>
             <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${overdue ? 'bg-red-50 text-red-700 border-red-200' : 'text-cohab-medium bg-cohab-bg border-cohab-border'}"><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(pauta.data)}${overdue ? ' • atrasada' : ''}</span>
             ${assigneesLabel ? `<span class="text-[11px] font-bold text-cohab-graphite bg-cohab-bg px-2 py-0.5 rounded-md border border-cohab-border inline-flex items-center gap-1"><i class="fa-solid fa-users text-[9px] text-cohab-terracotta"></i>${escapeHTML(assigneesLabel)}</span>` : ''}
           </div>
@@ -1168,14 +1175,13 @@ function renderHierarchy() {
             ${Object.keys(STATUS_META).map(st => `<button type="button" onclick="quickChangeStatus('${pauta.id}', '${st}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${pauta.status === st ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full ${STATUS_META[st].dotClass}"></span>${st}</button>`).join('')}
           </div>
         </div>` : `<span class="h-8 inline-flex items-center gap-2 rounded-xl px-3 border ${statusInfo.badgeClass} text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${statusInfo.dotClass}"></span>${escapeHTML(pauta.status)}</span>`}
-        <span data-tip="${typeInfo.label}" class="w-8 h-8 inline-flex items-center justify-center rounded-xl border ${typeInfo.badgeClass}"><span class="w-2.5 h-2.5 rounded-full ${typeInfo.dotClass}"></span></span>
         ${editable ? `
         <div class="relative flex items-center" data-dropdown-root>
           <button type="button" onclick="toggleCustomDropdown('prioLevelMenu-${pauta.id}', event)" aria-label="Alterar prioridade" class="h-8 inline-flex items-center gap-1 rounded-xl hover:opacity-90 transition">
             ${priorityTag(pauta.nivel, 'md').replace('</span>', ' <i class="fa-solid fa-chevron-down text-[8px] opacity-80"></i></span>')}
           </button>
           <div id="prioLevelMenu-${pauta.id}" data-dropdown-menu class="hidden absolute right-0 top-full mt-1 w-36 bg-surface border border-cohab-border rounded-xl shadow-lg py-1 z-30">
-            ${[...PRIORITY_KEYS].reverse().map(k => `<button type="button" onclick="quickChangePriority('${pauta.id}', '${k}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${prioOf(pauta) === k ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-3 h-3 rounded prio-${k}"></span>${PRIORITY_META[k].label}</button>`).join('')}
+            ${[...PRIORITY_KEYS].reverse().map(k => `<button type="button" onclick="quickChangePriority('${pauta.id}', '${k}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${prioOf(pauta) === k ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-4 inline-flex justify-center">${priorityIcon(k)}</span>${PRIORITY_META[k].label}</button>`).join('')}
           </div>
         </div>` : priorityTag(pauta.nivel, 'md')}
         <button type="button" onclick="openPautaModal('${pauta.id}')" class="h-8 px-3 rounded-xl bg-cohab-bg hover:bg-cohab-border/70 text-cohab-graphite text-xs font-bold border border-cohab-border transition inline-flex items-center gap-1.5">
@@ -1266,14 +1272,12 @@ function renderSuggestions() {
   }
   const editable = can.edit();
   items.forEach(sug => {
-    const typeInfo = TYPE_META[sug.tipo] || TYPE_META.FRIA;
     const card = document.createElement('div');
     card.className = 'rounded-2xl border border-cohab-border bg-surface p-4 flex flex-col justify-between gap-3 shadow-2xs hover:shadow-sm transition';
     card.innerHTML = `
       <div>
         <div class="flex items-start justify-between gap-2">
-          <h4 class="text-sm font-extrabold text-cohab-graphiteDark">${escapeHTML(sug.titulo)}</h4>
-          <span title="${typeInfo.label}" class="w-6 h-6 inline-flex items-center justify-center rounded-md border ${typeInfo.badgeClass} shrink-0"><span class="w-2 h-2 rounded-full ${typeInfo.dotClass}"></span></span>
+          <h4 class="text-sm font-extrabold text-cohab-graphiteDark break-words min-w-0">${hotIcon(sug.tipo)}${escapeHTML(sug.titulo)}</h4>
         </div>
         <div class="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-cohab-medium">
           ${sug.editoria ? `<span><i class="fa-solid fa-tag text-cohab-graphite/70 mr-1"></i>${escapeHTML(sug.editoria)}</span>` : ''}
@@ -1451,7 +1455,7 @@ function renderPriorityChoices() {
   group.innerHTML = PRIORITY_KEYS.map(k => `
     <label class="cursor-pointer min-w-0" data-tip="Prioridade ${PRIORITY_META[k].label.toLowerCase()}">
       <input type="radio" name="pautaNivel" value="${k}" class="peer sr-only" />
-      <div class="choice-chip prio-chip prio-chip-${k}"><span class="w-2.5 h-2.5 rounded-sm prio-${k} shrink-0"></span><span class="truncate">${PRIORITY_META[k].label}</span></div>
+      <div class="choice-chip prio-chip prio-chip-${k}">${priorityIcon(k).replace(/ data-tip="[^"]*"/, '')}<span class="truncate">${PRIORITY_META[k].label}</span></div>
     </label>`).join('');
 }
 
@@ -1462,10 +1466,41 @@ function setModalPriority(nivel) {
 }
 
 function renderPriorityLegend() {
-  const el = $('priorityLegend');
+  const el = $('legendMenu');
   if (!el || el.childElementCount) return;
-  el.innerHTML = PRIORITY_KEYS.map(k => priorityTag(k, 'xs')).join('');
+  const row = (icon, text, hint = '') => `<li class="flex items-center gap-2"><span class="w-4 inline-flex justify-center shrink-0">${icon}</span><span class="font-semibold text-cohab-graphite">${text}</span>${hint ? `<span class="text-cohab-medium ml-auto">${hint}</span>` : ''}</li>`;
+  const noTip = (html) => html.replace(/ data-tip="[^"]*"/, '');
+  el.innerHTML = `
+    <p class="legend-title">Prioridade</p>
+    <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), PRIORITY_META[k].label)).join('')}</ul>
+    <p class="legend-title">Classificação</p>
+    <ul class="space-y-1.5">
+      ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'gancho imediato')}
+      ${row('<span class="w-3 h-px bg-cohab-border"></span>', 'Pauta fria', 'sem ícone')}
+    </ul>
+    <p class="legend-title">Status <span class="font-semibold normal-case tracking-normal text-cohab-medium">(barra lateral do card)</span></p>
+    <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
+    <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
 }
+
+function toggleLegend(event) {
+  event?.stopPropagation();
+  const menu = $('legendMenu'), btn = $('legendBtn');
+  const willOpen = menu.classList.contains('hidden');
+  closeAllDropdowns();
+  btn.setAttribute('aria-expanded', String(willOpen));
+  if (!willOpen) return;
+  renderPriorityLegend();
+  menu.classList.remove('hidden');
+  // posição fixa: escapa do container com overflow do calendário
+  const r = btn.getBoundingClientRect();
+  const w = Math.min(272, window.innerWidth - 16);
+  menu.style.width = `${w}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+  menu.style.top = `${r.bottom + 6}px`;
+}
+window.addEventListener('scroll', () => { const m = $('legendMenu'); if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); $('legendBtn')?.setAttribute('aria-expanded', 'false'); } }, true);
+window.addEventListener('resize', () => $('legendMenu')?.classList.add('hidden'));
 
 // Caixas de texto que crescem com o conteúdo (sem impedir o ajuste manual)
 function autoGrow(el) {
@@ -1876,7 +1911,7 @@ async function trustThisDevice() {
 async function renderTrustedDevices() {
   const box = $('trustedDevicesList');
   const { data, error } = await sb.from('trusted_devices')
-    .select('id, label, last_ip, created_at, last_used_at, expires_at')
+    .select('id, label, created_at, last_used_at, expires_at')
     .order('last_used_at', { ascending: false });
   if (error) { box.innerHTML = `<p class="text-[11px] text-cohab-medium">Não foi possível carregar.</p>`; return; }
   const currentId = localStorage.getItem(TRUST_PREFIX + 'id:' + state.user.id);
