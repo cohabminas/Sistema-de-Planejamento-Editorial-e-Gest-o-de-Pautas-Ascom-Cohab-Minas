@@ -39,6 +39,11 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 2.4
+
+- **Pauta fria:** ganhou um floco de neve azul-claro, menor e mais discreto que a chama da pauta quente, para que a quente continue em destaque.
+- **Aba Usuários:** as três etiquetas de papel viraram o botão "Legenda", no mesmo padrão do calendário. O seletor de papel mostra o ícone e o nome do papel escolhido (coroa para Administrador, lápis para Editor e olho para Leitor), tanto na tabela quanto no cadastro.
+
 ## 🆕 Versão 2.3
 
 - **Legenda enxuta:** cada informação tem um formato próprio, em vez de 10 cores soltas. Prioridade vira um ícone de barras de sinal (1, 2 ou 3 barras) e um quadrado "!" para urgente. Pauta quente ganha uma chama ao lado do título, e a fria, que é o padrão, fica sem ícone. O status já vem escrito no card e mantém a cor da barra lateral. A legenda completa fica no botão "Legenda", e todo ícone mostra o significado ao passar o mouse ou tocar. Isso segue a WCAG 1.4.1: a cor nunca é o único jeito de entender a informação.

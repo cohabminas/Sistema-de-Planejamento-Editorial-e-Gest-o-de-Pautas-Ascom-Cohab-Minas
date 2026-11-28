@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=2.3.0" />
+  <link rel="stylesheet" href="assets/css/app.css?v=2.4.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -435,10 +435,11 @@
             <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-users-gear text-cohab-terracotta"></i> Gestão de Usuários e Acessos</h2>
             <p class="text-xs text-cohab-medium mt-0.5">Somente administradores com verificação em duas etapas podem alterar acessos.</p>
           </div>
-          <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
-            <span class="px-2 py-1 rounded-lg bg-cohab-terracottaLight text-cohab-terracottaDark border border-cohab-terracotta/20"><i class="fa-solid fa-crown mr-1"></i>Admin: tudo + usuários</span>
-            <span class="px-2 py-1 rounded-lg bg-cohab-bg border border-cohab-border"><i class="fa-solid fa-pen mr-1"></i>Editor: cria e edita</span>
-            <span class="px-2 py-1 rounded-lg bg-cohab-bg border border-cohab-border"><i class="fa-regular fa-eye mr-1"></i>Leitor: só visualiza</span>
+          <div data-dropdown-root class="self-start sm:self-auto">
+            <button type="button" id="roleLegendBtn" onclick="toggleRoleLegend(event)" aria-haspopup="dialog" aria-expanded="false" aria-controls="roleLegendMenu" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-circle-info text-cohab-medium"></i> Legenda
+            </button>
+            <div id="roleLegendMenu" data-dropdown-menu role="dialog" aria-label="Legenda dos papéis" class="legend-pop hidden"></div>
           </div>
         </div>
 
@@ -448,7 +449,7 @@
             <div class="md:col-span-3"><label for="newUserNome" class="label-caps">Nome completo *</label><input id="newUserNome" required maxlength="120" class="input-base bg-surface" placeholder="Ex: Giovanna Ribeiro" /></div>
             <div class="md:col-span-4"><label for="newUserEmail" class="label-caps">E-mail *</label><input id="newUserEmail" type="email" required maxlength="254" class="input-base bg-surface" placeholder="nome@cohab.mg.gov.br" /></div>
             <div class="md:col-span-2"><label for="newUserRole" class="label-caps">Papel</label>
-              <select id="newUserRole" class="input-base bg-surface font-bold cursor-pointer"><option value="editor">Editor</option><option value="leitor">Leitor</option><option value="admin">Administrador</option></select></div>
+              <span class="role-select role-editor role-select-lg"><i class="fa-solid fa-pen role-icon role-icon-editor" aria-hidden="true"></i><select id="newUserRole" onchange="syncRoleIcon(this)" class="role-select-input input-base bg-surface font-bold"><option value="editor">Editor</option><option value="leitor">Leitor</option><option value="admin">Administrador</option></select><i class="fa-solid fa-chevron-down role-select-caret" aria-hidden="true"></i></span></div>
             <div class="md:col-span-3"><label for="newUserMode" class="label-caps">Forma de acesso</label>
               <select id="newUserMode" class="input-base bg-surface cursor-pointer"><option value="temp">Senha temporária (recomendado)</option><option value="invite">Convite por e-mail</option></select></div>
           </div>
@@ -760,7 +761,7 @@
               </label>
               <label class="cursor-pointer">
                 <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
-                <div class="choice-chip"><i class="fa-regular fa-snowflake text-sky-500 shrink-0"></i><span class="truncate">Pauta Fria</span></div>
+                <div class="choice-chip"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
               </label>
             </div>
           </div>
@@ -848,7 +849,7 @@
   </svg>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=2.3.0"></script>
-  <script src="assets/js/app.js?v=2.3.0"></script>
+  <script src="assets/js/config.js?v=2.4.0"></script>
+  <script src="assets/js/app.js?v=2.4.0"></script>
 </body>
 </html>
