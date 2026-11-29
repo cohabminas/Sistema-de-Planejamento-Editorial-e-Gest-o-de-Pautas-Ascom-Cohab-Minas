@@ -90,15 +90,18 @@ function formLink(token: string | null): string {
   return u.toString();
 }
 
-// O corpo editável é TEXTO: é escapado; [BOTAO] marca onde entra o botão.
+// O corpo editável é TEXTO: é escapado.
 export function renderEmail(assunto: string, corpo: string, token: string | null) {
   const link = formLink(token);
   const texto = corpo.replace(/\r\n?/g, "\n").trim();
-  const partes = texto.includes("[BOTAO]") ? texto.split("[BOTAO]") : [texto, ""];
+  // [BOTAO] ou [BOTAO:Texto do botão] marca onde entra o botão (o painel monta isso sozinho)
+  const m = texto.match(/\[BOTAO(?::([^\]\n]{1,60}))?\]/);
+  const rotulo = (m?.[1] ?? "").trim() || "Compartilhar agenda ou pauta";
+  const partes = m ? [texto.slice(0, m.index), texto.slice(m.index! + m[0].length)] : [texto, ""];
   const paras = (t: string) => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
     .map((p) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#2B2B2B">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   const botao = `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 24px"><tr><td style="border-radius:10px;background:#B84231">
-<a href="${esc(link)}" target="_blank" style="display:inline-block;padding:14px 26px;font-size:16px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px">Compartilhar agenda ou pauta</a></td></tr></table>`;
+<a href="${esc(link)}" target="_blank" style="display:inline-block;padding:14px 26px;font-size:16px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px">${esc(rotulo)}</a></td></tr></table>`;
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
 <body style="margin:0;padding:0;background:#F4F1EE;font-family:Segoe UI,Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F4F1EE"><tr><td align="center" style="padding:24px 12px">
@@ -111,7 +114,7 @@ ${paras(partes[0])}${botao}${paras(partes.slice(1).join(""))}
 </td></tr>
 <tr><td style="padding:16px 28px 24px;border-top:1px solid #EFEAE5;font-size:12px;line-height:1.5;color:#8A8A8A">Mensagem institucional enviada individualmente pela Assessoria de Comunicação Social da Cohab Minas.</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${partes[0].trim()}\n\nCompartilhar agenda ou pauta: ${link}\n\n${partes.slice(1).join("").trim()}`.trim() +
+  const text = `${partes[0].trim()}\n\n${rotulo}: ${link}\n\n${partes.slice(1).join("").trim()}`.trim() +
     `\n\n--\nMensagem institucional da Assessoria de Comunicação Social | Cohab Minas`;
   return { html, text, link };
 }
