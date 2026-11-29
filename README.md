@@ -53,15 +53,14 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
   - Ações: *Em análise*, *Solicitar complemento*, *Arquivar*, *Encaminhar* e *Converter em pauta*. Na solicitação de complemento, o pedido fica registrado e o seu programa de e-mail abre a mensagem já escrita. No encaminhamento, você escolhe um usuário ativo e escreve uma orientação; a pessoa vê só a resposta e a orientação. Na conversão, o formulário de pauta abre preenchido e editável. A gravação é atômica, com o vínculo registrado, e a prioridade nunca vira urgente automaticamente; converter duas vezes é bloqueado.
   - Status: Nova, Em análise, Encaminhada, Convertida e Arquivada. Toda ação fica no histórico da resposta e no Log.
 - **Envios e agendamentos:**
-  - **Campanhas:** nome, assunto, texto editável (com `[BOTAO]`), destinatários e situação.
+  - **E-mail e agendamento:** assunto, texto do e-mail padrão (editável, com `[BOTAO]`) e a lista de e-mails colada, sem cadastro de nomes.
     - Programação: *Enviar agora*, *Agendar uma vez*, *Semanal* (vários dias), *Quinzenal* ou *Mensal*. No mensal, você escolhe a regra para meses curtos: enviar no último dia ou pular aquele mês.
     - Os horários seguem o fuso de Brasília (America/Sao_Paulo), e as próximas 5 ocorrências aparecem antes de salvar.
     - Também dá para pré-visualizar o e-mail (HTML e texto), ver o formulário e enviar um teste para um endereço indicado.
     - Ações: salvar rascunho, ativar, pausar, retomar, editar, duplicar e cancelar. As alterações valem só para os próximos envios.
     - Antes de qualquer envio real aparece uma confirmação.
     - O histórico mostra cada execução e cada destinatário. "Reenviar só as falhas" também pede confirmação.
-  - **Destinatários:** nome, e-mail, setor e situação. Dá para adicionar, editar, pesquisar, desativar e remover. Também dá para colar vários e-mails: o sistema valida, normaliza, remove os duplicados e mostra a contagem. Cada destinatário tem histórico próprio e não recebe conta no sistema.
-  - **Grupos** reutilizáveis (ex.: Gerências, Diretorias) e **Setores do formulário**.
+  - **Gerências do formulário:** a lista suspensa do formulário (já com as 24 do Google Forms). Quando alguém adiciona um setor que não está na lista, ele chega aqui para aprovar ou recusar.
 
 ### Como funciona por dentro
 | Parte | Onde |
@@ -81,19 +80,21 @@ Regras de envio:
 - **Ocorrência perdida** (servidor fora do ar por mais de 3 horas): não é disparada atrasada. A campanha mostra um aviso, e o administrador decide se envia manualmente.
 - "Aceito pelo provedor" ≠ "entregue na caixa de entrada".
 
-### ✉️ Disparos de e-mail — o que a TI precisa configurar
-**Até isso ser feito, nenhum e-mail é enviado** (e nada é simulado): o painel mostra um aviso, e as campanhas ativas registram "Envio pendente: provedor não configurado".
+### ✉️ Disparos de e-mail — conectar a conta que envia
+Para enviar e-mails, o sistema precisa de uma conta de envio. Não é preciso a TI: dá para fazer sozinho em cerca de 5 minutos.
+**Enquanto ela não for conectada, nada é enviado** (e nada é simulado). O painel mostra um aviso amarelo.
 
-1. Escolha um provedor transacional com API HTTPS: **Resend** ou **Brevo**. O servidor de funções do Supabase bloqueia SMTP direto, por isso a integração é por API.
-2. Verifique o **domínio de envio** no provedor (por exemplo, `ascom@cohab.mg.gov.br` ou um subdomínio indicado pela TI) e publique os registros **SPF, DKIM e DMARC** que o provedor informar.
-3. No Supabase, em *Edge Functions › Secrets*, cadastre (somente nomes; os valores ficam só no servidor):
-   - `EMAIL_PROVIDER` = `resend` ou `brevo`
-   - `EMAIL_API_KEY` = chave de API do provedor
-   - `EMAIL_FROM` = remetente verificado
-   - `EMAIL_FROM_NAME` = `Assessoria de Comunicação Social | Cohab Minas` (opcional)
-   - `EMAIL_REPLY_TO` = endereço de resposta aprovado (opcional)
-   - `PUBLIC_FORM_URL` = URL HTTPS do portal (opcional; o padrão é o GitHub Pages `/pautas/`)
-4. Abra **Sugestões › Envios e agendamentos**. O aviso amarelo vira verde. Use **Enviar teste** para o seu próprio e-mail antes de ativar campanhas para os setores.
+1. Crie uma conta gratuita em **brevo.com** (até 300 e-mails por dia).
+2. Em *Senders, Domains & Dedicated IPs › Senders*, adicione o e-mail que vai aparecer como remetente (ex.: o e-mail da ASCOM) e clique no link de confirmação que chega nele.
+3. Em *SMTP & API › API Keys*, gere uma chave.
+4. No Supabase, em *Edge Functions › Secrets*, cadastre:
+   - `EMAIL_PROVIDER` = `brevo`
+   - `EMAIL_API_KEY` = a chave gerada
+   - `EMAIL_FROM` = o e-mail confirmado no passo 2
+5. Abra **Sugestões › Envios e agendamentos**. O aviso fica verde. Use **Enviar teste** para o seu e-mail antes de programar.
+
+Se os testes caírem no spam, peça à TI para autenticar o domínio no Brevo (SPF/DKIM). Isso melhora a entrega, mas não é obrigatório para começar.
+O Resend também funciona (`EMAIL_PROVIDER` = `resend`), mas exige domínio verificado.
 
 Nunca coloque chaves no `config.js`, no repositório nem no navegador.
 
