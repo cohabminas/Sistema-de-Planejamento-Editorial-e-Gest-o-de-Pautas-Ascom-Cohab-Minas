@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.0.1" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.0.2" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -375,6 +375,12 @@
           <button type="button" role="tab" data-sug-pane="ideias" onclick="AscomInbox.setPane('ideias')"><i class="fa-solid fa-lightbulb"></i><span>Banco de ideias</span></button>
           <button type="button" role="tab" data-sug-pane="respostas" onclick="AscomInbox.setPane('respostas')"><i class="fa-solid fa-inbox"></i><span>Respostas recebidas</span><span id="sugNovasBadge" class="sug-new-badge hidden"></span></button>
           <button type="button" role="tab" data-sug-pane="envios" data-requires="admin-role" onclick="AscomInbox.setPane('envios')"><i class="fa-solid fa-paper-plane"></i><span>Envios e agendamentos</span></button>
+        </div>
+        <div class="relative" data-requires="admin-role">
+          <button type="button" id="sugNotifBtn" class="notif-btn" onclick="AscomInbox.toggleNotifs()" aria-haspopup="true" aria-expanded="false" aria-controls="sugNotifPanel" title="Avisos do sistema">
+            <i class="fa-regular fa-bell"></i><span class="hidden sm:inline">Avisos</span><span id="sugNotifBadge" class="sug-new-badge hidden"></span>
+          </button>
+          <div id="sugNotifPanel" class="notif-panel hidden" role="dialog" aria-label="Avisos do sistema"></div>
         </div>
       </div>
 
@@ -877,9 +883,9 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.0.1"></script>
-  <script src="assets/js/app.js?v=3.0.1"></script>
-  <script src="assets/js/agenda.js?v=3.0.1"></script>
-  <script src="assets/js/pautas-admin.js?v=3.0.1"></script>
+  <script src="assets/js/config.js?v=3.0.2"></script>
+  <script src="assets/js/app.js?v=3.0.2"></script>
+  <script src="assets/js/agenda.js?v=3.0.2"></script>
+  <script src="assets/js/pautas-admin.js?v=3.0.2"></script>
 </body>
 </html>
