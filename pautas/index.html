@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://*.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#B84231" />
+  <title>Compartilhamento de agendas e pautas | Cohab Minas</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../assets/css/app.css?v=3.0.0" />
+  <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css" />
+</head>
+<body class="portal-body font-sans antialiased min-h-screen text-cohab-graphite">
+  <a href="#portalMain" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-white focus:px-4 focus:py-2 focus:rounded-lg focus:shadow">Ir para o formulário</a>
+
+  <header class="portal-header">
+    <div class="portal-wrap flex items-center gap-3 py-4">
+      <span class="portal-mark" aria-hidden="true"><i class="fa-solid fa-bullhorn"></i></span>
+      <div class="leading-tight">
+        <p class="text-[13px] font-semibold text-cohab-terracotta tracking-wide uppercase">Cohab Minas</p>
+        <p class="text-sm text-cohab-medium">Assessoria de Comunicação Social</p>
+      </div>
+    </div>
+    <div class="portal-progress" aria-hidden="true"><div id="portalProgressBar" class="portal-progress-bar" style="width:0%"></div></div>
+  </header>
+
+  <main id="portalMain" class="portal-wrap pb-16 pt-6 sm:pt-10" tabindex="-1">
+    <noscript>
+      <div class="portal-card">Este formulário precisa de JavaScript ativado no navegador. Se não for possível, procure a Assessoria de Comunicação Social da Cohab Minas.</div>
+    </noscript>
+    <div id="portalApp" aria-live="polite"></div>
+  </main>
+
+  <footer class="portal-wrap pb-10 text-xs text-cohab-medium leading-relaxed">
+    <p id="portalPrivacyFooter">Os dados informados são usados apenas pela Assessoria de Comunicação Social da Cohab Minas para avaliar e planejar a divulgação institucional. Dúvidas sobre o tratamento dos seus dados: procure a ASCOM.</p>
+  </footer>
+
+  <script src="../assets/js/config.js?v=3.0.0"></script>
+  <script src="pautas.js?v=3.0.0"></script>
+</body>
+</html>
