@@ -1,6 +1,6 @@
 {
   "name": "cohab-planejamento-editorial",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Planejamento Editorial e Gestão de Pautas - Ascom Cohab Minas (Supabase)",
   "scripts": {

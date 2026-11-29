@@ -2,7 +2,7 @@
 const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 
 module.exports = {
-  content: ['./index.html', './assets/js/app.js'],
+  content: ['./index.html', './assets/js/app.js', './assets/js/pautas-admin.js', './pautas/index.html', './pautas/pautas.js'],
   theme: {
     extend: {
       fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },

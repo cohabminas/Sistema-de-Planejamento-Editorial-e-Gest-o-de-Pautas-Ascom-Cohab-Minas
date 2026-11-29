@@ -39,6 +39,70 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
+
+**Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`
+- Página própria (pasta `pautas/`), sem login, menu ou dados internos. Abre direto no celular e funciona ao atualizar a página (é um arquivo estático, compatível com o GitHub Pages).
+- Etapas curtas: Identificação → tipo (agenda futura, ação realizada ou outra pauta) → perguntas só do caminho escolhido (05–23) → revisão com "Editar" → **Enviar pauta**. A confirmação só aparece depois que o servidor confirma a gravação. Há proteção contra clique duplo, mensagem de erro com "Tentar novamente" e rascunho guardado na aba.
+- O campo de setor usa a lista oficial cadastrada em **Sugestões › Envios e agendamentos › Setores do formulário** (com a opção "Outro"). Enquanto a lista estiver vazia, a pessoa digita o setor. O sistema não inventa organograma.
+- O e-mail de contato no aviso de privacidade é definido em `assets/js/config.js` (`ASCOM_EMAIL`). Enquanto estiver vazio, o texto diz apenas "procure a ASCOM".
+
+**Aba Sugestões** agora tem três áreas: *Banco de ideias* (como antes), *Respostas recebidas* e *Envios e agendamentos* (só administradores).
+- **Respostas recebidas:** as mais recentes aparecem primeiro, e as novas têm um destaque discreto. Há busca (título, nome, e-mail, setor) e filtros por tipo, status e período. A lista atualiza sozinha pelo canal do banco (sem rótulo "Ao vivo") e também pelo botão "Atualizar".
+  - O detalhe mostra todas as respostas, links, contato, histórico e anotações internas. O relato original nunca é alterado.
+  - Ações: *Em análise*, *Solicitar complemento*, *Arquivar*, *Encaminhar* e *Converter em pauta*. Na solicitação de complemento, o pedido fica registrado e o seu programa de e-mail abre a mensagem já escrita. No encaminhamento, você escolhe um usuário ativo e escreve uma orientação; a pessoa vê só a resposta e a orientação. Na conversão, o formulário de pauta abre preenchido e editável. A gravação é atômica, com o vínculo registrado, e a prioridade nunca vira urgente automaticamente; converter duas vezes é bloqueado.
+  - Status: Nova, Em análise, Encaminhada, Convertida e Arquivada. Toda ação fica no histórico da resposta e no Log.
+- **Envios e agendamentos:**
+  - **Campanhas:** nome, assunto, texto editável (com `[BOTAO]`), destinatários e situação.
+    - Programação: *Enviar agora*, *Agendar uma vez*, *Semanal* (vários dias), *Quinzenal* ou *Mensal*. No mensal, você escolhe a regra para meses curtos: enviar no último dia ou pular aquele mês.
+    - Os horários seguem o fuso de Brasília (America/Sao_Paulo), e as próximas 5 ocorrências aparecem antes de salvar.
+    - Também dá para pré-visualizar o e-mail (HTML e texto), ver o formulário e enviar um teste para um endereço indicado.
+    - Ações: salvar rascunho, ativar, pausar, retomar, editar, duplicar e cancelar. As alterações valem só para os próximos envios.
+    - Antes de qualquer envio real aparece uma confirmação.
+    - O histórico mostra cada execução e cada destinatário. "Reenviar só as falhas" também pede confirmação.
+  - **Destinatários:** nome, e-mail, setor e situação. Dá para adicionar, editar, pesquisar, desativar e remover. Também dá para colar vários e-mails: o sistema valida, normaliza, remove os duplicados e mostra a contagem. Cada destinatário tem histórico próprio e não recebe conta no sistema.
+  - **Grupos** reutilizáveis (ex.: Gerências, Diretorias) e **Setores do formulário**.
+
+### Como funciona por dentro
+| Parte | Onde |
+|---|---|
+| Tabelas | `setores`, `contatos`, `contato_grupos`, `contato_grupo_membros`, `campanhas`, `campanha_destinatarios`, `campanha_execucoes`, `envios`, `pautas_recebidas`, `pauta_recebida_eventos`, `submissao_limites` (migrações `005`, `006`, `007`) |
+| Envio público | Edge Function **`pautas-publicas`** (sem JWT). Valida cada tipo, tamanhos, e-mail, datas e horários. Ignora status, responsável ou vínculo vindos do navegador. Tem campo-isca anti-robô, tempo mínimo de preenchimento, limite por IP (5 envios em 10 min e 20 por hora, guardando só um hash diário do IP), idempotência (`submission_key`) e CORS restrito (`ALLOWED_ORIGINS`). As tabelas continuam **fechadas para visitantes** (RLS). |
+| Painel | RPCs `pauta_recebida_status/nota/visualizar/encaminhar/converter` (exigem administrador com 2FA). O usuário designado só lê a resposta encaminhada a ele. |
+| Disparos | Edge Function **`disparos`**: ações do painel exigem sessão + `is_admin()`; o ciclo automático exige o segredo do agendador (guardado no **Vault**). |
+| Agendador | `pg_cron` roda `disparos-tick` **a cada 5 minutos**: `public.disparos_cron_tick()` → `pg_net` → `disparos`. Funciona com todos os computadores desligados. |
+
+Regras de envio:
+- Os instantes ficam gravados em UTC, e a recorrência é calculada no fuso da campanha (`assets/js/agenda.js`, o mesmo código no navegador e no servidor).
+- Cada execução é reservada de forma atômica, com execução única por campanha e horário, e guarda um retrato dos destinatários ativos e do texto daquele momento.
+- O envio é individual, em lotes de 40, com chave de idempotência no provedor.
+- Falha temporária: nova tentativa em 5, 10 e 20 minutos (máximo de 3). Rejeição definitiva: registrada, sem repetição.
+- Um envio interrompido vira **"incerto"** e não é reenviado às cegas.
+- **Ocorrência perdida** (servidor fora do ar por mais de 3 horas): não é disparada atrasada. A campanha mostra um aviso, e o administrador decide se envia manualmente.
+- "Aceito pelo provedor" ≠ "entregue na caixa de entrada".
+
+### ✉️ Disparos de e-mail — o que a TI precisa configurar
+**Até isso ser feito, nenhum e-mail é enviado** (e nada é simulado): o painel mostra um aviso, e as campanhas ativas registram "Envio pendente: provedor não configurado".
+
+1. Escolha um provedor transacional com API HTTPS: **Resend** ou **Brevo**. O servidor de funções do Supabase bloqueia SMTP direto, por isso a integração é por API.
+2. Verifique o **domínio de envio** no provedor (por exemplo, `ascom@cohab.mg.gov.br` ou um subdomínio indicado pela TI) e publique os registros **SPF, DKIM e DMARC** que o provedor informar.
+3. No Supabase, em *Edge Functions › Secrets*, cadastre (somente nomes; os valores ficam só no servidor):
+   - `EMAIL_PROVIDER` = `resend` ou `brevo`
+   - `EMAIL_API_KEY` = chave de API do provedor
+   - `EMAIL_FROM` = remetente verificado
+   - `EMAIL_FROM_NAME` = `Assessoria de Comunicação Social | Cohab Minas` (opcional)
+   - `EMAIL_REPLY_TO` = endereço de resposta aprovado (opcional)
+   - `PUBLIC_FORM_URL` = URL HTTPS do portal (opcional; o padrão é o GitHub Pages `/pautas/`)
+4. Abra **Sugestões › Envios e agendamentos**. O aviso amarelo vira verde. Use **Enviar teste** para o seu próprio e-mail antes de ativar campanhas para os setores.
+
+Nunca coloque chaves no `config.js`, no repositório nem no navegador.
+
+### Retenção (LGPD)
+O portal coleta só nome, setor e e-mail institucional, além do conteúdo da pauta, para a finalidade informada na página. O controle anti-abuso guarda só um hash diário do IP, apagado após 1 dia. Defina com a Companhia o prazo de guarda das respostas arquivadas. Para apagar respostas antigas, um administrador pode rodar no SQL Editor, por exemplo: `delete from pautas_recebidas where status = 'arquivada' and enviado_em < now() - interval '2 years';`.
+
+### Reverter (rollback)
+As migrações são aditivas. Para desligar: `select cron.unschedule('disparos-tick');`. Para remover o módulo, apague as Edge Functions `disparos` e `pautas-publicas` e as tabelas listadas acima. O restante do sistema não depende delas.
+
 ## 🆕 Versão 2.7
 
 - **Celular, Lista ou Mês:** um seletor ao lado de "Legenda" alterna entre a lista e a grade do mês. Na grade, como no Google Agenda e no Calendário do iPhone, cada dia mostra pontinhos na cor do status das pautas (o anel indica feriado). Ao tocar num dia, as pautas aparecem logo abaixo, com o botão "+ Pauta". O formato escolhido fica salvo no aparelho.

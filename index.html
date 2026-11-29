@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=2.7.1" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.0.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -369,7 +369,19 @@
 
     <!-- ABA: SUGESTÕES -->
     <div id="view-suggestions" class="hidden space-y-4">
-      <div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
+      <!-- Subáreas da aba Sugestões (v3.0) -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div id="sugSubnav" class="seg-toggle sug-subnav" role="tablist" aria-label="Áreas de sugestões">
+          <button type="button" role="tab" data-sug-pane="ideias" onclick="AscomInbox.setPane('ideias')"><i class="fa-solid fa-lightbulb"></i><span>Banco de ideias</span></button>
+          <button type="button" role="tab" data-sug-pane="respostas" onclick="AscomInbox.setPane('respostas')"><i class="fa-solid fa-inbox"></i><span>Respostas recebidas</span><span id="sugNovasBadge" class="sug-new-badge hidden"></span></button>
+          <button type="button" role="tab" data-sug-pane="envios" data-requires="admin-role" onclick="AscomInbox.setPane('envios')"><i class="fa-solid fa-paper-plane"></i><span>Envios e agendamentos</span></button>
+        </div>
+      </div>
+
+      <div id="sugPane-respostas" class="hidden"></div>
+      <div id="sugPane-envios" class="hidden"></div>
+
+      <div id="sugPane-ideias" class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
         <div class="pb-4 border-b border-cohab-border">
           <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-lightbulb text-amber-500"></i> Banco de Sugestões de Conteúdos</h2>
           <p class="text-xs text-cohab-medium mt-0.5">Registre ideias da equipe e transforme as aprovadas em pautas agendadas no calendário.</p>
@@ -741,6 +753,7 @@
       <form id="pautaForm" onsubmit="savePauta(event)" class="p-4 sm:p-5 bg-cohab-subtle space-y-3 max-h-[82vh] overflow-y-auto">
         <input type="hidden" id="pautaId" />
         <input type="hidden" id="fromSuggestionId" />
+        <input type="hidden" id="fromRespostaId" />
 
         <fieldset id="pautaFieldset" class="space-y-3 disabled:opacity-90">
         <section class="card-section space-y-3">
@@ -858,8 +871,15 @@
     </defs>
   </svg>
 
+  <!-- Módulo de pautas recebidas e disparos (v3.0): modal genérico -->
+  <div id="ascomModal" data-modal class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden items-start sm:items-center justify-center p-3 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="ascomModalTitle" onclick="if(event.target===this) AscomInbox.closeModal()">
+    <div id="ascomModalBox" class="bg-surface rounded-2xl shadow-2xl w-full max-w-3xl border border-cohab-border my-6 flex flex-col max-h-[calc(100vh-3rem)]"></div>
+  </div>
+
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=2.7.1"></script>
-  <script src="assets/js/app.js?v=2.7.1"></script>
+  <script src="assets/js/config.js?v=3.0.0"></script>
+  <script src="assets/js/app.js?v=3.0.0"></script>
+  <script src="assets/js/agenda.js?v=3.0.0"></script>
+  <script src="assets/js/pautas-admin.js?v=3.0.0"></script>
 </body>
 </html>
