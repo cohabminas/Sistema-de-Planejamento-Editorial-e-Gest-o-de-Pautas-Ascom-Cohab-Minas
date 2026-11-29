@@ -98,6 +98,18 @@ O Resend também funciona (`EMAIL_PROVIDER` = `resend`), mas exige domínio veri
 
 Nunca coloque chaves no `config.js`, no repositório nem no navegador.
 
+### 📨 Envio coletivo, cópia e "Responder para" (v3.1)
+Em **Sugestões › Envios › Configurações de envio** (só administradores):
+- **Envio coletivo** (ligado por padrão): cada disparo vira **um único e-mail** com todos os endereços da lista no "Para" (em blocos de até 90, limite do Brevo de 99 destinatários por mensagem). Endereços repetidos entram uma vez só. Quem recebe vê os outros endereços e pode usar "Responder a todos".
+- **Em cópia (Cc):** padrão `acs@cohab.mg.gov.br` (até 10). Só é usada no envio coletivo, para não gerar uma cópia por pessoa no envio separado.
+- **Responder para (Reply-To):** padrão `acs@cohab.mg.gov.br`. As respostas vão para o Outlook institucional, mesmo o e-mail saindo pela conta do Google.
+- Vale para envios agendados, recorrentes, "Enviar agora", reenvios e testes. Antes de "Enviar agora" ou "Ativar", a confirmação mostra o modo, a lista de destinatários, a cópia e o "Responder para".
+- O histórico de cada disparo registra o modo, a cópia e o "Responder para" usados.
+- O link do formulário é o mesmo para toda a campanha (não identifica a pessoa), então juntar os destinatários não expõe nada individual.
+- O pedido de complemento (Respostas recebidas) abre o seu programa de e-mail já com a cópia configurada.
+
+Os dados ficam na tabela `config_envio` (migração `009`). Conversas: o assunto de cada campanha é sempre o mesmo, o que ajuda o Gmail e o Outlook a agrupar as mensagens e respostas.
+
 ### Retenção (LGPD)
 O portal coleta só nome, setor e e-mail institucional, além do conteúdo da pauta, para a finalidade informada na página. O controle anti-abuso guarda só um hash diário do IP, apagado após 1 dia. Defina com a Companhia o prazo de guarda das respostas arquivadas. Para apagar respostas antigas, um administrador pode rodar no SQL Editor, por exemplo: `delete from pautas_recebidas where status = 'arquivada' and enviado_em < now() - interval '2 years';`.
 
