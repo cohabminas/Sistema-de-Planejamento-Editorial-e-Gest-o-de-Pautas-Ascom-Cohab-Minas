@@ -67,6 +67,7 @@
     f: { q: '', tipo: '', status: '', de: '', ate: '' },
     camp: [], contatos: [], grupos: [], membros: [], dest: [], setores: [], lastExec: {},
     loadedEnvios: false, enviosSub: 'campanhas', provider: null, contatoQ: '',
+    cfg: { coletivo: true, cc: ['acs@cohab.mg.gov.br'], reply_to: 'acs@cohab.mg.gov.br' },
     openId: null,
   };
 
@@ -205,7 +206,7 @@
     if (!p) sist.push(notifItem('fa-circle-notch fa-spin', 'Serviço de e-mail', 'Verificando…'));
     else if (p.configurado) sist.push(notifItem('fa-circle-check', 'Serviço de e-mail funcionando', `Remetente: ${h(p.remetente || '')}. Plano gratuito: até 300 e-mails por dia.`, { tone: 'ok' }));
     const dicas = [
-      notifItem('fa-circle-info', 'Como funcionam os envios', 'O servidor envia no horário programado (Brasília), mesmo com os computadores desligados. Cada pessoa recebe o e-mail individualmente.'),
+      notifItem('fa-circle-info', 'Como funcionam os envios', `O servidor envia no horário programado (Brasília), mesmo com os computadores desligados. ${h(modoTexto())}`),
       notifItem('fa-circle-info', '“Aceito” no histórico', 'Quer dizer que o serviço de e-mail recebeu a mensagem. Não garante que ela não caiu no spam de quem recebeu.'),
       notifItem('fa-circle-info', 'Respostas e gerências', 'O que as pessoas enviam pelo formulário aparece em Respostas recebidas. Setores novos só entram na lista depois de aprovados.'),
     ];
@@ -485,7 +486,8 @@
     if (x.status === 'nova') await sb.rpc('pauta_recebida_status', { p_id: id, p_status: 'em_analise', p_nota: null });
     const subject = `Complemento da pauta: ${x.titulo}`.slice(0, 180);
     const body = `Olá, ${x.nome.split(' ')[0]}!\n\nRecebemos sua pauta "${x.titulo}". Para avaliarmos melhor, pode nos enviar:\n\n${t}\n\nObrigado!\nAssessoria de Comunicação Social | Cohab Minas`;
-    window.location.href = `mailto:${encodeURIComponent(x.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const cc = (M.cfg?.cc || []).filter((e) => e && e !== String(x.email).toLowerCase()).join(',');
+    window.location.href = `mailto:${encodeURIComponent(x.email)}?${cc ? `cc=${encodeURIComponent(cc)}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     await loadRespostas(true); openResposta(id, true);
   }
 
@@ -527,7 +529,7 @@
   // ================================================================== ENVIOS
   async function loadEnvios(silent) {
     if (!can.adminRole()) return;
-    const [c, ct, g, gm, d, st, ex] = await Promise.all([
+    const [c, ct, g, gm, d, st, ex, cfgR] = await Promise.all([
       sb.from('campanhas').select('*').order('created_at', { ascending: false }),
       sb.from('contatos').select('*').order('nome'),
       sb.from('contato_grupos').select('*').order('nome'),
@@ -535,11 +537,13 @@
       sb.from('campanha_destinatarios').select('*'),
       sb.from('setores').select('*').order('nome'),
       sb.from('campanha_execucoes').select('campanha_id,status,tipo,created_at').neq('tipo', 'teste').order('created_at', { ascending: false }).limit(300),
+      sb.from('config_envio').select('*').eq('id', 1).maybeSingle(),
     ]);
     const err = [c, ct, g, gm, d, st, ex].find((r) => r.error)?.error;
     if (err) { if (!silent) showToast(translateError(err), 'error'); if (!M.loadedEnvios) renderEnviosError(err); return; }
     M.camp = c.data || []; M.contatos = ct.data || []; M.grupos = g.data || []; M.membros = gm.data || [];
     M.dest = d.data || []; M.setores = st.data || [];
+    if (!cfgR.error && cfgR.data) M.cfg = cfgR.data;
     M.lastExec = {};
     (ex.data || []).forEach((e) => { if (!M.lastExec[e.campanha_id]) M.lastExec[e.campanha_id] = e; });
     M.campNames = Object.fromEntries(M.camp.map((x) => [x.id, x.nome]));
@@ -573,11 +577,11 @@
   }
 
   function renderEnvios() {
-    if (!['campanhas', 'setores'].includes(M.enviosSub)) M.enviosSub = 'campanhas';
+    if (!['campanhas', 'setores', 'config'].includes(M.enviosSub)) M.enviosSub = 'campanhas';
     const pane = $('sugPane-envios');
     if (!pane) return;
     const nSug = M.setores.filter((x) => x.sugerido).length;
-    const subs = [['campanhas', 'fa-envelope', 'E-mail e agendamento'], ['setores', 'fa-sitemap', `Gerências do formulário${nSug ? ` (${nSug} para aprovar)` : ''}`]];
+    const subs = [['campanhas', 'fa-envelope', 'E-mail e agendamento'], ['setores', 'fa-sitemap', `Gerências do formulário${nSug ? ` (${nSug} para aprovar)` : ''}`], ['config', 'fa-gear', 'Configurações de envio']];
     pane.innerHTML = `<div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
       <div class="pb-4 border-b border-cohab-border flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
@@ -593,7 +597,7 @@
       </div>
       <div id="envBody" class="mt-4"></div>
     </div>`;
-    ({ campanhas: renderCampanhas, contatos: renderContatos, grupos: renderGrupos, setores: renderSetores })[M.enviosSub]();
+    ({ campanhas: renderCampanhas, contatos: renderContatos, grupos: renderGrupos, setores: renderSetores, config: renderConfig })[M.enviosSub]();
   }
 
   function campStatus(c) {
@@ -695,7 +699,7 @@
           <label for="cpColar" class="sr-only">E-mails</label>
           <textarea id="cpColar" rows="5" class="input-base textarea-base" data-autogrow placeholder="Cole os e-mails aqui, separados por vírgula, ponto e vírgula ou um por linha">${h(e.colar)}</textarea>
           <p id="cpColarInfo" class="text-[11px] text-cohab-medium"></p>
-          <p class="text-[11px] text-cohab-medium">Cada pessoa recebe o e-mail individualmente; ninguém vê os outros endereços.</p>
+          <p class="text-[11px] text-cohab-medium">${h(modoTexto())}</p>
         </section>
 
         <section class="rounded-2xl border border-cohab-border p-4 space-y-3">
@@ -886,7 +890,7 @@
     const next = A().nextOccurrence(c, Date.now());
     if (!next) { showToast('Não há próxima ocorrência para esta programação.', 'error'); return; }
     openConfirmModal(c.status === 'pausada' ? 'Retomar envio programado' : 'Ativar envio programado',
-      `${A().describe(c)}.\nPróximo envio: ${A().formatInstant(next, TZ)} (horário de Brasília).\nPara ${a.total} e-mail(s), enviados individualmente.${M.provider && !M.provider.configurado ? '\n\nAtenção: o serviço de e-mail ainda não está configurado no servidor; nada será enviado até a configuração.' : ''}`,
+      `${A().describe(c)}.\nPróximo envio: ${A().formatInstant(next, TZ)} (horário de Brasília).\n\n${resumoDestinatarios(id)}${M.provider && !M.provider.configurado ? '\n\nAtenção: o serviço de e-mail ainda não está configurado no servidor; nada será enviado até a configuração.' : ''}`,
       async () => {
         closeConfirmModal();
         const r = await callDisparos('schedule', { campanha_id: id });
@@ -933,7 +937,7 @@
     const a = audience(id);
     if (!a.total) { showToast('Cole ao menos um e-mail antes de enviar.', 'error'); return; }
     if (M.provider && !M.provider.configurado) { showToast('O serviço de e-mail ainda não foi configurado no servidor. Nenhum e-mail foi enviado.', 'error'); return; }
-    openConfirmModal('Enviar agora', `Enviar "${c.assunto}" agora para ${a.total} e-mail(s)? Cada pessoa recebe individualmente. Esta ação dispara e-mails reais.`, async () => {
+    openConfirmModal('Enviar agora', `Enviar "${c.assunto}" agora? Esta ação dispara e-mails reais.\n\n${resumoDestinatarios(id)}`, async () => {
       const btn = $('confirmAcceptBtn'); setButtonLoading(btn, true, 'Enviando…');
       const r = await callDisparos('send_now', { campanha_id: id, confirm: true });
       setButtonLoading(btn, false); closeConfirmModal();
@@ -980,7 +984,7 @@
           <span class="text-sm font-bold text-cohab-graphite">${h(fmtInst(x.agendada_para))} <span class="text-xs font-semibold text-cohab-medium">· ${x.tipo === 'teste' ? 'Teste' : x.tipo === 'manual' ? 'Envio manual' : 'Agendado'}</span></span>
           <span class="text-xs text-cohab-medium">${h(EXEC_STATUS[x.status] || x.status)} · ${x.aceitos}/${x.total} aceito(s)${x.falhas ? ` · ${x.falhas} falha(s)` : ''}</span>
         </summary>
-        <div class="px-3.5 pb-3.5">${x.erro ? `<p class="text-xs text-cohab-medium mb-2">${h(x.erro)}</p>` : ''}<div class="rs-envios text-xs text-cohab-medium">Carregando…</div></div>
+        <div class="px-3.5 pb-3.5">${x.modo ? `<p class="text-xs text-cohab-medium mb-2">${x.modo === 'coletivo' ? 'Um único e-mail para todos' : 'Um e-mail para cada pessoa'}${(x.cc || []).length ? ` · Cc: ${h(x.cc.join(', '))}` : ''}${x.reply_to ? ` · Responder para: ${h(x.reply_to)}` : ''}</p>` : ''}${x.erro ? `<p class="text-xs text-cohab-medium mb-2">${h(x.erro)}</p>` : ''}<div class="rs-envios text-xs text-cohab-medium">Carregando…</div></div>
       </details>`).join('') : emptyState('fa-clock-rotate-left', 'Nenhum envio ainda.')}</div>`, true);
     $('ascomModalBox').querySelectorAll('details[data-exec]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) loadEnviosExec(d); }, { once: true }));
   }
@@ -1168,6 +1172,92 @@
   }
 
   // ---------------------------------------------------------------- setores
+  // ---------------------------------------------------------------- configurações de envio
+  function modoTexto() {
+    const c = M.cfg || {};
+    if (c.coletivo === false) return 'Cada pessoa recebe o e-mail separadamente; ninguém vê os outros endereços.';
+    return `Vai um único e-mail para todos: os destinatários veem os endereços uns dos outros${(c.cc || []).length ? `, com cópia para ${c.cc.join(', ')}` : ''}.`;
+  }
+  function audienceEmails(campId) {
+    const d = M.dest.filter((x) => x.campanha_id === campId);
+    const ids = new Set(d.filter((x) => x.contato_id).map((x) => x.contato_id));
+    const gids = new Set(d.filter((x) => x.grupo_id).map((x) => x.grupo_id));
+    M.membros.filter((m) => gids.has(m.grupo_id)).forEach((m) => ids.add(m.contato_id));
+    return [...new Set([...ids].map((id) => M.contatos.find((c) => c.id === id)).filter((c) => c?.ativo).map((c) => String(c.email).toLowerCase()))].sort();
+  }
+  function resumoDestinatarios(campId) {
+    const c = M.cfg || {}; const list = audienceEmails(campId);
+    const mostra = list.slice(0, 15).join(', ') + (list.length > 15 ? ` e mais ${list.length - 15}` : '');
+    const cc = c.coletivo === false ? [] : (c.cc || []).filter((e) => !list.includes(e));
+    return [
+      c.coletivo === false ? `Modo: um e-mail separado para cada pessoa (${list.length} mensagens).`
+        : `Modo: um único e-mail para todos${list.length > 90 ? ` (dividido em ${Math.ceil(list.length / 90)} mensagens de até 90 pessoas)` : ''}.`,
+      `Para (${list.length}): ${mostra || '—'}`,
+      cc.length ? `Cc: ${cc.join(', ')}` : '',
+      c.reply_to ? `Responder para: ${c.reply_to}` : '',
+    ].filter(Boolean).join('\n');
+  }
+  function renderConfig() {
+    const body = $('envBody'); const edit = can.admin(); const c = M.cfg || {};
+    const remet = M.provider?.remetente || 'conta de envio';
+    body.innerHTML = `<form id="cfgForm" class="space-y-4" novalidate>
+      <p class="text-xs text-cohab-medium">Vale para todos os envios: agendados, recorrentes, “Enviar agora” e testes. O e-mail continua saindo pela conta do Google; a cópia e as respostas vão para o e-mail institucional (Outlook).</p>
+      <section class="rounded-2xl border border-cohab-border p-4 space-y-3">
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" id="cfgColetivo" class="mt-1 w-4 h-4 accent-[#B84231] shrink-0" ${c.coletivo !== false ? 'checked' : ''} ${edit ? '' : 'disabled'} />
+          <span><span class="font-extrabold text-sm text-cohab-graphite block">Envio coletivo: um único e-mail para todos</span>
+          <span class="text-xs text-cohab-medium">Todos os endereços da lista vão juntos no campo “Para”, e a cópia (Cc) entra uma vez só. Quem recebe pode usar “Responder a todos” e manter todo mundo na conversa.</span></span>
+        </label>
+        <p class="rs-banner is-warn !text-xs"><i class="fa-solid fa-user-shield"></i><span>No envio coletivo, todos veem os endereços uns dos outros. Desligue se a lista tiver pessoas que não devem se ver: aí cada uma recebe separado e a cópia não é usada (para não gerar uma cópia por pessoa).</span></p>
+      </section>
+      <section class="rounded-2xl border border-cohab-border p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div><label for="cfgCc" class="label-caps">Em cópia (Cc)</label>
+          <textarea id="cfgCc" rows="3" class="input-base textarea-base" placeholder="Um e-mail por linha" ${edit ? '' : 'disabled'}>${h((c.cc || []).join('\n'))}</textarea>
+          <p class="text-[11px] text-cohab-medium mt-1">Até 10 endereços. Padrão: acs@cohab.mg.gov.br.</p></div>
+        <div><label for="cfgReply" class="label-caps">Responder para (Reply-To)</label>
+          <input id="cfgReply" type="email" class="input-base" value="${h(c.reply_to || '')}" placeholder="acs@cohab.mg.gov.br" ${edit ? '' : 'disabled'} />
+          <p class="text-[11px] text-cohab-medium mt-1">Quando alguém clica em “Responder”, a resposta vai para este endereço, mesmo o e-mail tendo saído pela conta do Google.</p></div>
+      </section>
+      <section class="rounded-xl bg-cohab-bg/60 border border-cohab-border p-3">
+        <p class="text-[11px] font-bold text-cohab-medium uppercase tracking-wide mb-1">Como o e-mail sai</p>
+        <pre id="cfgPrev" class="text-xs text-cohab-graphite whitespace-pre-wrap break-words font-sans"></pre>
+      </section>
+      ${edit ? '<div class="flex justify-end"><button type="submit" class="btn-primary h-9 px-4 text-xs"><i class="fa-regular fa-floppy-disk"></i> Salvar configurações</button></div>'
+        : '<p class="rs-banner is-warn !text-xs"><i class="fa-solid fa-shield-halved"></i><span>Para alterar, entre com a verificação em 2 etapas.</span></p>'}
+    </form>`;
+    const read = () => ({
+      coletivo: $('cfgColetivo').checked,
+      cc: [...new Set($('cfgCc').value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))],
+      reply_to: $('cfgReply').value.trim().toLowerCase(),
+    });
+    const prev = () => {
+      const v = read();
+      $('cfgPrev').textContent = [`De: ${remet}`,
+        v.coletivo ? 'Para: todos os e-mails da lista, juntos (até 90 por mensagem)' : 'Para: uma pessoa por mensagem',
+        v.coletivo ? `Cc: ${v.cc.join(', ') || '(nenhum)'}` : 'Cc: não é usado no envio separado',
+        `Responder para: ${v.reply_to || '(o próprio remetente)'}`].join('\n');
+    };
+    prev();
+    const form = $('cfgForm');
+    form.addEventListener('input', prev); form.addEventListener('change', prev);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); if (!edit) return;
+      const v = read();
+      const bad = v.cc.filter((x) => !EMAIL_RE.test(x));
+      if (bad.length) { showToast(`E-mail inválido em cópia: ${bad.join(', ')}`, 'error'); $('cfgCc').focus(); return; }
+      if (v.cc.length > 10) { showToast('Use no máximo 10 endereços em cópia.', 'error'); $('cfgCc').focus(); return; }
+      if (v.reply_to && !EMAIL_RE.test(v.reply_to)) { showToast('E-mail de resposta inválido.', 'error'); $('cfgReply').focus(); return; }
+      const btn = form.querySelector('button[type="submit"]'); setButtonLoading(btn, true, 'Salvando…');
+      const r = await dbRun(sb.from('config_envio').update({ coletivo: v.coletivo, cc: v.cc, reply_to: v.reply_to || null }).eq('id', 1).select().single(), 'Configurações de envio salvas.');
+      setButtonLoading(btn, false);
+      if (r.ok) {
+        M.cfg = r.data;
+        sb.rpc('log_event', { p_acao: 'SUGESTÃO', p_detalhe: `Configurações de envio: ${v.coletivo ? 'coletivo' : 'individual'}; Cc: ${v.cc.join(', ') || '—'}; Responder para: ${v.reply_to || '—'}.` }).then(() => {}, () => {});
+        renderConfig();
+      }
+    });
+  }
+
   function renderSetores() {
     const body = $('envBody'); const edit = can.admin();
     const sugeridos = M.setores.filter((s) => s.sugerido);
@@ -1213,6 +1303,6 @@
     toggleNotifs, notifGo,
     editCampanha, saveCampanha, activate, pause, cancel, duplicate, removeCampanha, sendNow, preview, sendTest, history, retry,
     aprovarSetor, importContatos, toggleContato, editContato, removeContato, contatoHist, groupMembers, removeGroup, toggleSetor, removeSetor,
-    _parseEmails: parseEmails,
+    _parseEmails: parseEmails, _resumo: resumoDestinatarios,
   };
 })();
