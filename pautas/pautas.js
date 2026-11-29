@@ -204,7 +204,7 @@
     }
     return `<div class="portal-field" data-field="setor">
       <label for="f_setor" class="portal-label" id="f_setor_l">Gerência, assessoria ou setor <span class="portal-req" aria-hidden="true">obrigatório</span></label>
-      <p id="f_setor_h" class="portal-hint">Digite para pesquisar e escolha na lista.</p>
+      <p id="f_setor_h" class="portal-hint">Comece a digitar e escolha na lista. Se não encontrar, adicione o seu.</p>
       <div class="portal-combo">
         <input id="f_setor" name="setor" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f_setor_list"
           aria-describedby="f_setor_h f_setor_e" aria-required="true" autocomplete="off" maxlength="120" value="${esc(S.setor)}" class="portal-input" />
@@ -214,6 +214,7 @@
       <p id="f_setor_e" class="portal-error" role="alert" hidden></p>
       <div class="portal-field portal-sub" data-field="setor_outro" ${isOutro ? '' : 'hidden'}>
         <label for="f_setor_outro" class="portal-label">Qual é o seu setor? <span class="portal-req" aria-hidden="true">obrigatório</span></label>
+        <p class="portal-hint">Escreva o nome completo. A ASCOM confere e inclui na lista.</p>
         <input id="f_setor_outro" name="setor_outro" type="text" maxlength="120" value="${esc(S.setor_outro)}" class="portal-input" aria-describedby="f_setor_outro_e" />
         <p id="f_setor_outro_e" class="portal-error" role="alert" hidden></p>
       </div></div>`;
@@ -365,7 +366,7 @@
     const open = () => {
       const items = options();
       active = -1;
-      list.innerHTML = items.map((s, i) => `<li role="option" id="opt_${i}" data-v="${esc(s)}" class="portal-option${s === 'Outro' ? ' is-outro' : ''}">${s === 'Outro' ? '<i class="fa-solid fa-plus" aria-hidden="true"></i> Outro (não está na lista)' : esc(s)}</li>`).join('');
+      list.innerHTML = items.map((s, i) => `<li role="option" id="opt_${i}" data-v="${esc(s)}" class="portal-option${s === 'Outro' ? ' is-outro' : ''}">${s === 'Outro' ? '<i class="fa-solid fa-plus" aria-hidden="true"></i> Não encontrei — adicionar meu setor' : esc(s)}</li>`).join('');
       list.hidden = false; input.setAttribute('aria-expanded', 'true');
     };
     const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
