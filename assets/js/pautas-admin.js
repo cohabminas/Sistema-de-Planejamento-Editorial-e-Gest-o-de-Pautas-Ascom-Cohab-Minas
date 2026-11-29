@@ -46,6 +46,20 @@
   };
   const DEFAULT_ASSUNTO = 'Compartilhe as agendas e pautas do seu setor | Cohab Minas';
   const DEFAULT_CORPO = 'Olá!\n\nA Assessoria de Comunicação Social convida você a compartilhar as agendas, atividades e informações relevantes do seu setor. Sempre que possível, informe as ações futuras com uma semana de antecedência. Você também pode encaminhar ações já realizadas e sugestões de pauta.\n\n[BOTAO]\n\nO formulário é rápido e não exige login.\n\nAgradecemos a colaboração!\nAssessoria de Comunicação Social | Cohab Minas';
+  const DEFAULT_BOTAO = 'Compartilhar agenda ou pauta';
+  const BOTAO_RE = /\[BOTAO(?::([^\]\n]{1,60}))?\]/;
+  // o corpo salvo continua sendo um texto só; o painel separa "antes do botão", "texto do botão" e "depois do botão"
+  function splitCorpo(corpo) {
+    const t = String(corpo || '').replace(/\r\n?/g, '\n');
+    const m = t.match(BOTAO_RE);
+    if (!m) return { antes: t.trim(), botao: DEFAULT_BOTAO, depois: '' };
+    return { antes: t.slice(0, m.index).trim(), botao: (m[1] || '').trim() || DEFAULT_BOTAO, depois: t.slice(m.index + m[0].length).trim() };
+  }
+  function joinCorpo(antes, botao, depois) {
+    const b = String(botao || '').replace(/[\[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const tag = !b || b === DEFAULT_BOTAO ? '[BOTAO]' : `[BOTAO:${b}]`;
+    return [String(antes || '').trim(), tag, String(depois || '').trim()].filter(Boolean).join('\n\n');
+  }
 
   const M = {
     pane: (() => { try { return localStorage.getItem(PANE_KEY) || 'ideias'; } catch (e) { return 'ideias'; } })(),
@@ -116,6 +130,7 @@
     if (M.pane === 'respostas') { if (!M.loadedRespostas) loadRespostas(); else renderInbox(); }
     if (M.pane === 'envios') { if (!M.loadedEnvios) loadEnvios(); else renderEnvios(); }
     updateBadge();
+    if (can.adminRole()) loadNotifs();
   }
   function setPane(p) {
     M.pane = p; try { localStorage.setItem(PANE_KEY, p); } catch (e) { /* ignore */ }
@@ -125,13 +140,108 @@
     const n = M.respostas.filter((r) => r.status === 'nova' && !r.visualizada_em).length;
     const b = $('sugNovasBadge');
     if (b) { b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `${n} novas`); }
+    renderNotifBadge();
   }
+
+  // ================================================================== AVISOS (sino) — só administradores
+  function ensureProvider() {
+    if (M.provider || M.providerLoading || !can.adminRole()) return;
+    M.providerLoading = true;
+    callDisparos('status', {}, { silent: true }).then((r) => {
+      M.providerLoading = false;
+      M.provider = r.ok ? r.data : { configurado: false, erro: r.error };
+      if (M.pane === 'envios' && currentTab === 'suggestions') renderEnvios();
+      renderNotifBadge(); if (M.notifOpen) renderNotifs();
+    });
+  }
+  async function loadNotifs() {
+    if (!can.adminRole() || M.notifLoading) return;
+    M.notifLoading = true;
+    const desde = new Date(Date.now() - 7 * 864e5).toISOString();
+    const [st, ex, prox] = await Promise.all([
+      sb.from('setores').select('id').eq('sugerido', true).limit(200),
+      sb.from('campanha_execucoes').select('id,campanha_id,status,falhas,created_at').neq('tipo', 'teste').gte('created_at', desde).order('created_at', { ascending: false }).limit(50),
+      sb.from('campanhas').select('id,assunto,next_run_at').eq('status', 'ativa').order('next_run_at').limit(50),
+    ]);
+    M.notifLoading = false;
+    M.notif = {
+      setores: st.error ? 0 : (st.data || []).length,
+      falhas: ex.error ? [] : (ex.data || []).filter((x) => x.status === 'erro' || (x.falhas || 0) > 0),
+      proximo: prox.error ? null : (prox.data || []).filter((x) => x.next_run_at).sort((x, y) => String(x.next_run_at).localeCompare(String(y.next_run_at)))[0] || null,
+    };
+    ensureProvider();
+    renderNotifBadge(); if (M.notifOpen) renderNotifs();
+  }
+  function notifCount() {
+    const n = M.notif || { setores: 0, falhas: [] };
+    const novas = M.respostas.filter((r) => r.status === 'nova' && !r.visualizada_em).length;
+    return novas + n.setores + n.falhas.length + (M.provider && !M.provider.configurado ? 1 : 0);
+  }
+  function renderNotifBadge() {
+    const b = $('sugNotifBadge'); if (!b) return;
+    const n = can.adminRole() ? notifCount() : 0;
+    b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hidden', !n);
+    $('sugNotifBtn')?.setAttribute('aria-label', n ? `Avisos do sistema: ${n} pendente(s)` : 'Avisos do sistema');
+  }
+  function notifItem(icon, title, text, opts = {}) {
+    const cls = `notif-item ${opts.tone === 'alert' ? 'is-alert' : opts.tone === 'ok' ? 'is-ok' : ''}`;
+    const inner = `<span class="ni-ic"><i class="fa-solid ${icon}"></i></span><span class="min-w-0"><strong>${title}</strong>${text}</span>`;
+    return opts.go ? `<button type="button" class="${cls}" onclick="AscomInbox.notifGo('${opts.go}')">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
+  }
+  function renderNotifs() {
+    const panel = $('sugNotifPanel'); if (!panel) return;
+    const n = M.notif || { setores: 0, falhas: [], proximo: null };
+    const novas = M.respostas.filter((r) => r.status === 'nova' && !r.visualizada_em).length;
+    const p = M.provider;
+    const pend = [];
+    if (novas) pend.push(notifItem('fa-inbox', `${novas} resposta(s) nova(s)`, 'Chegaram pelo formulário e ainda não foram abertas.', { tone: 'alert', go: 'respostas' }));
+    if (n.setores) pend.push(notifItem('fa-sitemap', `${n.setores} gerência(s) para aprovar`, 'Alguém adicionou um setor que não estava na lista do formulário.', { tone: 'alert', go: 'setores' }));
+    if (n.falhas.length) pend.push(notifItem('fa-triangle-exclamation', `${n.falhas.length} envio(s) com falha nos últimos 7 dias`, 'Abra o histórico do e-mail para ver quem não recebeu e reenviar.', { tone: 'alert', go: 'campanhas' }));
+    if (p && !p.configurado) pend.push(notifItem('fa-plug-circle-xmark', 'Conta de envio desconectada', 'Os e-mails programados não saem até a conta de envio ser conectada.', { tone: 'alert', go: 'campanhas' }));
+    const sist = [];
+    sist.push(n.proximo
+      ? notifItem('fa-calendar-check', 'Próximo envio programado', `${h(fmtInst(n.proximo.next_run_at))} · ${h(n.proximo.assunto)}`, { go: 'campanhas' })
+      : notifItem('fa-calendar', 'Nenhum envio programado', 'Ative o e-mail padrão em Envios para ele sair sozinho.', { go: 'campanhas' }));
+    if (!p) sist.push(notifItem('fa-circle-notch fa-spin', 'Serviço de e-mail', 'Verificando…'));
+    else if (p.configurado) sist.push(notifItem('fa-circle-check', 'Serviço de e-mail funcionando', `Remetente: ${h(p.remetente || '')}. Plano gratuito: até 300 e-mails por dia.`, { tone: 'ok' }));
+    const dicas = [
+      notifItem('fa-circle-info', 'Como funcionam os envios', 'O servidor envia no horário programado (Brasília), mesmo com os computadores desligados. Cada pessoa recebe o e-mail individualmente.'),
+      notifItem('fa-circle-info', '“Aceito” no histórico', 'Quer dizer que o serviço de e-mail recebeu a mensagem. Não garante que ela não caiu no spam de quem recebeu.'),
+      notifItem('fa-circle-info', 'Respostas e gerências', 'O que as pessoas enviam pelo formulário aparece em Respostas recebidas. Setores novos só entram na lista depois de aprovados.'),
+    ];
+    panel.innerHTML = `<div class="flex items-center justify-between gap-2 px-2.5 pt-1.5 pb-1">
+        <p class="font-extrabold text-sm text-cohab-graphite">Avisos do sistema</p>
+        <button type="button" onclick="AscomInbox.toggleNotifs(false)" class="w-8 h-8 rounded-lg hover:bg-cohab-bg text-cohab-medium" aria-label="Fechar avisos"><i class="fa-solid fa-xmark"></i></button></div>
+      <p class="notif-sep">Pendências</p>
+      ${pend.length ? pend.join('') : notifItem('fa-check', 'Tudo em dia', 'Nenhuma pendência agora.', { tone: 'ok' })}
+      <p class="notif-sep">Situação</p>${sist.join('')}
+      <p class="notif-sep">Sobre o sistema</p>${dicas.join('')}`;
+  }
+  function toggleNotifs(force) {
+    const panel = $('sugNotifPanel'); if (!panel) return;
+    M.notifOpen = typeof force === 'boolean' ? force : panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !M.notifOpen);
+    $('sugNotifBtn')?.setAttribute('aria-expanded', M.notifOpen ? 'true' : 'false');
+    if (M.notifOpen) { renderNotifs(); loadNotifs(); }
+  }
+  function notifGo(dest) {
+    toggleNotifs(false);
+    if (dest === 'respostas') { setPane('respostas'); return; }
+    M.enviosSub = dest === 'setores' ? 'setores' : 'campanhas';
+    setPane('envios');
+  }
+  document.addEventListener('click', (ev) => {
+    if (!M.notifOpen) return;
+    if (ev.target.closest('#sugNotifPanel') || ev.target.closest('#sugNotifBtn')) return;
+    toggleNotifs(false);
+  });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && M.notifOpen) { toggleNotifs(false); $('sugNotifBtn')?.focus(); } });
 
   // chamado pelo app.js após cada recarga (inclui eventos em tempo real)
   function onReload() {
     if (!state.user) return;
     loadRespostas(true);
-    if (M.loadedEnvios && can.adminRole()) loadEnvios(true);
+    if (M.loadedEnvios && can.adminRole()) loadEnvios(true); else if (can.adminRole()) loadNotifs();
   }
 
   // ================================================================== RESPOSTAS
@@ -434,8 +544,9 @@
     (ex.data || []).forEach((e) => { if (!M.lastExec[e.campanha_id]) M.lastExec[e.campanha_id] = e; });
     M.campNames = Object.fromEntries(M.camp.map((x) => [x.id, x.nome]));
     M.loadedEnvios = true;
-    if (!M.provider) callDisparos('status', {}, { silent: true }).then((r) => { M.provider = r.ok ? r.data : { configurado: false, erro: r.error }; if (M.pane === 'envios') renderEnvios(); });
+    ensureProvider();
     if (M.pane === 'envios' && currentTab === 'suggestions') renderEnvios();
+    loadNotifs();
   }
   function renderEnviosError(err) {
     const pane = $('sugPane-envios');
@@ -475,7 +586,7 @@
         </div>
         ${M.enviosSub === 'campanhas' ? `<button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.editCampanha()"><i class="fa-solid fa-plus"></i> Novo e-mail</button>` : ''}
       </div>
-      <div class="mt-4">${providerBanner()}</div>
+      ${M.provider && !M.provider.configurado ? `<div class="mt-4">${providerBanner()}</div>` : ''}
       ${!can.admin() ? '<div class="rs-banner is-warn mt-3"><i class="fa-solid fa-shield-halved"></i><span>Para alterar envios, entre com a verificação em 2 etapas (ou em um dispositivo confiável).</span></div>' : ''}
       <div class="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Seções de envios">
         ${subs.map(([k, i, l]) => `<button type="button" role="tab" aria-selected="${M.enviosSub === k}" class="rs-subtab ${M.enviosSub === k ? 'active' : ''}" onclick="AscomInbox.sub('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}
@@ -560,14 +671,23 @@
       M.ed.colar = [...ids].map((id) => M.contatos.find((ct) => ct.id === id)).filter((ct) => ct?.ativo).map((ct) => ct.email).join('\n');
     }
     const e = M.ed;
+    const sp = splitCorpo(e.corpo);
     const dias = A().DIAS_CURTOS;
     openM(`${modalHead(c ? 'Editar e-mail' : 'Novo e-mail', c ? 'Alterações valem para os próximos envios; o histórico não muda.' : 'O e-mail leva o botão com o link do formulário de pautas.')}
       <form id="campForm" class="p-5 overflow-y-auto space-y-5" novalidate>
         <section class="grid grid-cols-1 gap-3">
           <div><label for="cpAssunto" class="label-caps">Assunto do e-mail *</label><input id="cpAssunto" maxlength="200" class="input-base" value="${h(e.assunto)}" /></div>
-          <div><label for="cpCorpo" class="label-caps">Texto do e-mail *</label>
-            <textarea id="cpCorpo" rows="8" maxlength="5000" data-autogrow class="input-base textarea-base">${h(e.corpo)}</textarea>
-            <p class="text-[11px] text-cohab-medium mt-1">Texto simples (sem HTML). <code>[BOTAO]</code> marca onde entra o botão “Compartilhar agenda ou pauta”. O link alternativo é incluído automaticamente.</p></div>
+          <div><label for="cpCorpo" class="label-caps">Mensagem *</label>
+            <textarea id="cpCorpo" rows="7" maxlength="3400" data-autogrow class="input-base textarea-base">${h(sp.antes)}</textarea></div>
+          <div class="rounded-xl border border-dashed border-cohab-border bg-cohab-bg/50 p-3">
+            <label for="cpBotao" class="label-caps">Botão com o link do formulário</label>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3 mt-1">
+              <input id="cpBotao" maxlength="60" class="input-base sm:max-w-xs" value="${h(sp.botao)}" placeholder="${h(DEFAULT_BOTAO)}" />
+              <span id="cpBotaoPrev" class="email-btn-preview" aria-hidden="true">${h(sp.botao || DEFAULT_BOTAO)}</span>
+            </div>
+            <p class="text-[11px] text-cohab-medium mt-1.5">O botão já leva para o formulário. Só escolha o texto que aparece nele.</p></div>
+          <div><label for="cpRodape" class="label-caps">Depois do botão <span class="normal-case font-normal">(opcional)</span></label>
+            <textarea id="cpRodape" rows="4" maxlength="1500" data-autogrow class="input-base textarea-base">${h(sp.depois)}</textarea></div>
         </section>
 
         <section class="rounded-2xl border border-cohab-border p-4 space-y-2">
@@ -631,7 +751,8 @@
 
   function readForm() {
     const e = M.ed; if (!e || !$('campForm')) return;
-    e.assunto = $('cpAssunto').value; e.corpo = $('cpCorpo').value; e.nome = (e.assunto || 'E-mail padrão').slice(0, 120);
+    e.assunto = $('cpAssunto').value; e.corpo = joinCorpo($('cpCorpo').value, $('cpBotao').value, $('cpRodape').value);
+    if ($('cpBotaoPrev')) $('cpBotaoPrev').textContent = $('cpBotao').value.trim() || DEFAULT_BOTAO; e.nome = (e.assunto || 'E-mail padrão').slice(0, 120);
     e.tipo_agenda = document.querySelector('input[name="cpTipo"]:checked')?.value || 'semanal';
     if ($('cpHora')) e.hora = $('cpHora').value;
     if ($('cpData')) e.data_unica = $('cpData').value;
@@ -693,7 +814,7 @@
 
   function validateCampanha(e) {
     if (!e.assunto.trim()) return ['cpAssunto', 'Informe o assunto.'];
-    if (!e.corpo.trim()) return ['cpCorpo', 'Escreva o texto do e-mail.'];
+    if (!$('cpCorpo').value.trim()) return ['cpCorpo', 'Escreva a mensagem do e-mail.'];
     if (e.tipo_agenda !== 'agora') {
       if (!/^\d{2}:\d{2}$/.test(e.hora || '')) return ['cpHora', 'Informe o horário.'];
       if (['semanal', 'quinzenal'].includes(e.tipo_agenda) && !e.dias_semana.length) return [null, 'Escolha ao menos um dia da semana.'];
@@ -1089,6 +1210,7 @@
     refresh: () => { loadRespostas(); if (M.pane === 'envios') loadEnvios(); },
     open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal,
     sub: (k) => { M.enviosSub = k; renderEnvios(); },
+    toggleNotifs, notifGo,
     editCampanha, saveCampanha, activate, pause, cancel, duplicate, removeCampanha, sendNow, preview, sendTest, history, retry,
     aprovarSetor, importContatos, toggleContato, editContato, removeContato, contatoHist, groupMembers, removeGroup, toggleSetor, removeSetor,
     _parseEmails: parseEmails,
