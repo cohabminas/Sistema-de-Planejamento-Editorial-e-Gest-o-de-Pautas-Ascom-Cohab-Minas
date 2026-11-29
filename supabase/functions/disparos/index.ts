@@ -1,5 +1,5 @@
 // =============================================================================
-// Edge Function: disparos  (v1)
+// Edge Function: disparos  (v2 — envio coletivo, CC e Reply-To)
 // Envio de e-mails das campanhas de coleta de pautas • Ascom Cohab Minas
 //
 // Quem pode chamar:
@@ -17,9 +17,14 @@
 //   EMAIL_API_KEY    chave da API do provedor
 //   EMAIL_FROM       remetente verificado, ex.: ascom@cohab.mg.gov.br
 //   EMAIL_FROM_NAME  ex.: Assessoria de Comunicação Social | Cohab Minas
-//   EMAIL_REPLY_TO   (opcional) endereço de resposta aprovado
+//   EMAIL_REPLY_TO   (opcional) usado só se a tabela config_envio não existir
 //   PUBLIC_FORM_URL  URL HTTPS do portal (padrão: GitHub Pages /pautas/)
 //   ALLOWED_ORIGINS  origens do painel (CORS)
+//
+// Envio coletivo (config_envio.coletivo = true, padrão): cada disparo vira UMA
+// mensagem com todos os destinatários no "Para" (em blocos de até 90), a cópia
+// (CC) configurada e o "Responder para" institucional. Desligado: uma
+// mensagem por pessoa, sem CC (para não gerar uma cópia por destinatário).
 // =============================================================================
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import "./agenda.js";
@@ -41,7 +46,8 @@ const REPLY_TO = Deno.env.get("EMAIL_REPLY_TO") ?? "";
 const FORM_URL = (Deno.env.get("PUBLIC_FORM_URL") ??
   "https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/").trim();
 
-const BATCH = 40;
+const BATCH = 100;                 // limite do disparos_reivindicar
+const MAX_DEST_MSG = 99;           // Brevo: até 99 destinatários por mensagem (Para + CC + CCO)
 const MAX_TENTATIVAS = 3;
 const MISSED_TOLERANCE_MS = 3 * 3600_000; // atraso maior que isso = ocorrência perdida (não dispara atrasado)
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
@@ -112,17 +118,27 @@ export function renderEmail(assunto: string, corpo: string, token: string | null
 ${paras(partes[0])}${botao}${paras(partes.slice(1).join(""))}
 <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#6B6B6B">Se o botão não abrir, copie e cole este endereço no navegador:<br><a href="${esc(link)}" style="color:#963324;word-break:break-all">${esc(link)}</a></p>
 </td></tr>
-<tr><td style="padding:16px 28px 24px;border-top:1px solid #EFEAE5;font-size:12px;line-height:1.5;color:#8A8A8A">Mensagem institucional enviada individualmente pela Assessoria de Comunicação Social da Cohab Minas.</td></tr>
+<tr><td style="padding:16px 28px 24px;border-top:1px solid #EFEAE5;font-size:12px;line-height:1.5;color:#8A8A8A">Mensagem institucional da Assessoria de Comunicação Social da Cohab Minas.</td></tr>
 </table></td></tr></table></body></html>`;
   const text = `${partes[0].trim()}\n\n${rotulo}: ${link}\n\n${partes.slice(1).join("").trim()}`.trim() +
     `\n\n--\nMensagem institucional da Assessoria de Comunicação Social | Cohab Minas`;
   return { html, text, link };
 }
 
+// ------------------------------------------------------------------ configuração de envio
+type ConfigEnvio = { coletivo: boolean; cc: string[]; replyTo: string };
+async function loadConfig(): Promise<ConfigEnvio> {
+  const { data, error } = await db.from("config_envio").select("coletivo,cc,reply_to").eq("id", 1).maybeSingle();
+  if (error) console.error("[disparos] config_envio:", error.message);
+  const cc = ((data?.cc ?? ["acs@cohab.mg.gov.br"]) as string[]).map((e) => String(e).trim().toLowerCase()).filter((e) => EMAIL_RE.test(e));
+  const replyTo = String(data ? (data.reply_to ?? "") : (REPLY_TO || "acs@cohab.mg.gov.br")).trim().toLowerCase();
+  return { coletivo: data ? data.coletivo !== false : true, cc: [...new Set(cc)].slice(0, 10), replyTo: EMAIL_RE.test(replyTo) ? replyTo : "" };
+}
+
 // ------------------------------------------------------------------ provedor
 type SendResult = { ok: true; id: string } | { ok: false; definitivo: boolean; incerto: boolean; erro: string };
 
-async function sendEmail(to: string, nome: string | null, assunto: string, html: string, text: string, idemKey: string): Promise<SendResult> {
+async function sendEmail(to: string[], cc: string[], replyTo: string, assunto: string, html: string, text: string, idemKey: string): Promise<SendResult> {
   if (!CONFIGURED) return { ok: false, definitivo: false, incerto: false, erro: "Provedor de e-mail não configurado no servidor." };
   try {
     let res: Response;
@@ -131,8 +147,9 @@ async function sendEmail(to: string, nome: string | null, assunto: string, html:
         method: "POST", signal: AbortSignal.timeout(15000),
         headers: { "api-key": API_KEY, "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({
-          sender: { email: FROM, name: FROM_NAME }, to: [{ email: to, ...(nome ? { name: nome } : {}) }],
-          subject: assunto, htmlContent: html, textContent: text, ...(REPLY_TO ? { replyTo: { email: REPLY_TO } } : {}),
+          sender: { email: FROM, name: FROM_NAME }, to: to.map((email) => ({ email })),
+          ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}),
+          subject: assunto, htmlContent: html, textContent: text, ...(replyTo ? { replyTo: { email: replyTo } } : {}),
           headers: { "X-Idempotency-Key": idemKey },
         }),
       });
@@ -141,7 +158,7 @@ async function sendEmail(to: string, nome: string | null, assunto: string, html:
         method: "POST", signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": idemKey },
         body: JSON.stringify({
-          from: `${FROM_NAME} <${FROM}>`, to: [to], subject: assunto, html, text, ...(REPLY_TO ? { reply_to: REPLY_TO } : {}),
+          from: `${FROM_NAME} <${FROM}>`, to, ...(cc.length ? { cc } : {}), subject: assunto, html, text, ...(replyTo ? { reply_to: replyTo } : {}),
         }),
       });
     }
@@ -163,31 +180,56 @@ async function sendEmail(to: string, nome: string | null, assunto: string, html:
 // ------------------------------------------------------------------ fila
 async function processQueue(execucao: string | null, budgetMs = 40_000) {
   const start = Date.now();
+  const cfg = await loadConfig();
   const tocadas = new Set<string>();
-  let aceitos = 0, falhas = 0;
+  let aceitos = 0, falhas = 0, mensagens = 0;
   while (Date.now() - start < budgetMs) {
     const lote = must(await db.rpc("disparos_reivindicar", { p_limite: BATCH, p_execucao: execucao }), "reivindicar") ?? [];
     if (!lote.length) break;
-    for (const e of lote) {
-      tocadas.add(e.execucao_id);
-      const { html, text } = renderEmail(e.assunto ?? "", e.corpo ?? "", e.public_token ?? null);
-      const r = await sendEmail(e.email, e.nome, e.assunto ?? "", html, text, e.id);
-      let patch: Record<string, unknown>;
-      if (r.ok) { patch = { status: "aceito", provider_id: r.id, erro: null, enviado_em: new Date().toISOString() }; aceitos++; }
-      else if (r.incerto) { patch = { status: "incerto", erro: r.erro }; falhas++; }
-      else if (r.definitivo || e.tentativas >= MAX_TENTATIVAS) { patch = { status: "falha_definitiva", erro: r.erro }; falhas++; }
-      else {
-        const espera = 5 * 60_000 * 2 ** (e.tentativas - 1); // 5, 10, 20 min
-        patch = { status: "falha", erro: r.erro, proxima_tentativa: new Date(Date.now() + espera).toISOString() }; falhas++;
+    // agrupa por disparo (execução): no modo coletivo cada disparo vira uma mensagem só
+    // deno-lint-ignore no-explicit-any
+    const grupos = new Map<string, any[]>();
+    for (const e of lote) { if (!grupos.has(e.execucao_id)) grupos.set(e.execucao_id, []); grupos.get(e.execucao_id)!.push(e); }
+    for (const [execId, itens] of grupos) {
+      if (!tocadas.has(execId)) {
+        tocadas.add(execId);
+        await db.from("campanha_execucoes").update({
+          modo: cfg.coletivo ? "coletivo" : "individual", cc: cfg.coletivo ? cfg.cc : [], reply_to: cfg.replyTo || null,
+        }).eq("id", execId).is("modo", null);
       }
-      const u = await db.from("envios").update(patch).eq("id", e.id);
-      if (u.error) console.error("[disparos] gravar envio:", u.error.message);
-      await new Promise((res) => setTimeout(res, 120)); // ~8/s — abaixo do limite dos provedores
+      // sem repetidos: o mesmo endereço só entra uma vez por mensagem
+      const vistos = new Set<string>();
+      // deno-lint-ignore no-explicit-any
+      const unicos: any[] = []; const repetidos: any[] = [];
+      for (const e of itens) { const k = String(e.email).toLowerCase(); (vistos.has(k) ? repetidos : unicos).push(e); vistos.add(k); }
+      for (const e of repetidos) await db.from("envios").update({ status: "aceito", erro: "Endereço repetido: incluído na mesma mensagem.", enviado_em: new Date().toISOString() }).eq("id", e.id);
+      const ccMsg = cfg.coletivo ? cfg.cc.filter((c) => !vistos.has(c)) : [];
+      const porMsg = cfg.coletivo ? Math.max(1, Math.min(90, MAX_DEST_MSG - ccMsg.length)) : 1;
+      for (let i = 0; i < unicos.length; i += porMsg) {
+        const bloco = unicos.slice(i, i + porMsg);
+        const e0 = bloco[0];
+        const { html, text } = renderEmail(e0.assunto ?? "", e0.corpo ?? "", e0.public_token ?? null);
+        const r = await sendEmail(bloco.map((e) => e.email), ccMsg, cfg.replyTo, e0.assunto ?? "", html, text, e0.id);
+        mensagens++;
+        for (const e of bloco) {
+          let patch: Record<string, unknown>;
+          if (r.ok) { patch = { status: "aceito", provider_id: r.id, erro: null, enviado_em: new Date().toISOString() }; aceitos++; }
+          else if (r.incerto) { patch = { status: "incerto", erro: r.erro }; falhas++; }
+          else if (r.definitivo || e.tentativas >= MAX_TENTATIVAS) { patch = { status: "falha_definitiva", erro: r.erro }; falhas++; }
+          else {
+            const espera = 5 * 60_000 * 2 ** (e.tentativas - 1); // 5, 10, 20 min
+            patch = { status: "falha", erro: r.erro, proxima_tentativa: new Date(Date.now() + espera).toISOString() }; falhas++;
+          }
+          const u = await db.from("envios").update(patch).eq("id", e.id);
+          if (u.error) console.error("[disparos] gravar envio:", u.error.message);
+        }
+        await new Promise((res) => setTimeout(res, 150)); // ritmo abaixo do limite dos provedores
+      }
     }
   }
   for (const id of tocadas) await db.rpc("disparos_finalizar", { p_execucao: id });
   if (execucao && !tocadas.has(execucao)) await db.rpc("disparos_finalizar", { p_execucao: execucao });
-  return { aceitos, falhas };
+  return { aceitos, falhas, mensagens };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -274,7 +316,7 @@ Deno.serve(async (req) => {
     if (action === "status") {
       return json({
         ok: true, configurado: CONFIGURED, provedor: CONFIGURED ? PROVIDER : null,
-        remetente: CONFIGURED ? `${FROM_NAME} <${FROM}>` : null, form_url: FORM_URL,
+        remetente: CONFIGURED ? `${FROM_NAME} <${FROM}>` : null, form_url: FORM_URL, envio: await loadConfig(),
         faltando: [!API_KEY && "EMAIL_API_KEY", !EMAIL_RE.test(FROM) && "EMAIL_FROM",
           !["resend", "brevo"].includes(PROVIDER) && "EMAIL_PROVIDER"].filter(Boolean),
       }, 200, origin);
