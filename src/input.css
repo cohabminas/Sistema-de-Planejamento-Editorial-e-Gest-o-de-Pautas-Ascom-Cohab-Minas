@@ -459,3 +459,19 @@ input, select, button { min-width: 0; }
 .rs-check input { accent-color: #B84231; }
 .rs-setor { display: inline-flex; align-items: center; gap: .15rem; padding: .15rem .25rem .15rem .7rem; border-radius: 999px; border: 1px solid rgb(var(--c-border)); font-size: .78rem; font-weight: 600; color: rgb(var(--c-graphite)); background: rgb(var(--c-surface)); }
 .portal-body [hidden] { display: none !important; }
+
+/* v3.0.2 — botão do e-mail e avisos */
+.email-btn-preview { display: inline-flex; align-items: center; gap: .4rem; padding: .7rem 1.3rem; border-radius: .65rem; background: #B84231; color: #fff; font-weight: 600; font-size: .9rem; box-shadow: 0 1px 2px rgba(0,0,0,.12); max-width: 100%; overflow-wrap: anywhere; }
+.notif-btn { display: inline-flex; align-items: center; gap: .45rem; height: 2.4rem; padding: 0 .85rem; border-radius: .8rem; border: 1px solid rgb(var(--c-border)); background: rgb(var(--c-surface)); color: rgb(var(--c-graphite)); font-size: .8rem; font-weight: 700; }
+.notif-btn:hover { background: rgb(var(--c-bg)); }
+.notif-btn[aria-expanded="true"] { border-color: #B84231; color: #963324; }
+.notif-panel { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; width: min(24rem, calc(100vw - 2rem)); max-height: min(70vh, 34rem); overflow-y: auto; background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-border)); border-radius: 1rem; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: .5rem; }
+.notif-panel.hidden { display: none; }
+.notif-item { display: flex; gap: .7rem; align-items: flex-start; width: 100%; text-align: left; padding: .65rem .7rem; border-radius: .75rem; font-size: .8rem; line-height: 1.45; color: rgb(var(--c-graphite)); }
+button.notif-item:hover { background: rgb(var(--c-bg)); }
+.notif-item .ni-ic { width: 2rem; height: 2rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgb(var(--c-bg)); color: rgb(var(--c-medium)); }
+.notif-item.is-alert .ni-ic { background: #FDECEA; color: #B84231; }
+.notif-item.is-ok .ni-ic { background: #F0FAF4; color: #1F7A4D; }
+.notif-item strong { display: block; font-weight: 800; color: rgb(var(--c-graphiteDark, var(--c-graphite))); }
+.notif-sep { margin: .35rem .7rem; font-size: .65rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--c-medium)); }
+@media (max-width: 640px) { .notif-panel { position: fixed; left: .75rem; right: .75rem; top: 4.5rem; width: auto; max-height: calc(100vh - 6rem); } }
