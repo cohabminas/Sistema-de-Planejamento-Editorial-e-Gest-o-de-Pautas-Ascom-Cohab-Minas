@@ -457,22 +457,23 @@
     if (p.configurado) {
       return `<div class="rs-banner is-ok"><i class="fa-solid fa-circle-check"></i><span>Serviço de e-mail configurado (${h(p.provedor)}) · Remetente: <strong>${h(p.remetente)}</strong>. “Aceito” significa que o provedor recebeu a mensagem — não confirma a entrega na caixa de entrada.</span></div>`;
     }
-    return `<div class="rs-banner is-warn"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Envio de e-mails ainda não configurado no servidor.</strong>
-      O agendamento já funciona no servidor e as campanhas podem ser preparadas, mas nenhum e-mail será enviado até a TI cadastrar o provedor institucional
-      ${p.faltando?.length ? `(faltando: ${p.faltando.map((x) => `<code>${h(x)}</code>`).join(', ')})` : ''}. Nenhum envio é simulado. Veja “Disparos de e-mail” no README.</div></div>`;
+    return `<div class="rs-banner is-warn"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Falta conectar a conta que envia os e-mails.</strong>
+      Você já pode escrever o e-mail, colar a lista e programar; o envio começa assim que a conta de envio for conectada (passo a passo em “Disparos de e-mail” no README). Até lá, nada é enviado.</div></div>`;
   }
 
   function renderEnvios() {
+    if (!['campanhas', 'setores'].includes(M.enviosSub)) M.enviosSub = 'campanhas';
     const pane = $('sugPane-envios');
     if (!pane) return;
-    const subs = [['campanhas', 'fa-paper-plane', 'Campanhas'], ['contatos', 'fa-address-book', 'Destinatários'], ['grupos', 'fa-users', 'Grupos'], ['setores', 'fa-sitemap', 'Setores do formulário']];
+    const nSug = M.setores.filter((x) => x.sugerido).length;
+    const subs = [['campanhas', 'fa-envelope', 'E-mail e agendamento'], ['setores', 'fa-sitemap', `Gerências do formulário${nSug ? ` (${nSug} para aprovar)` : ''}`]];
     pane.innerHTML = `<div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
       <div class="pb-4 border-b border-cohab-border flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-paper-plane text-cohab-terracotta"></i> Envios e agendamentos</h2>
-          <p class="text-xs text-cohab-medium mt-0.5">Convide os setores a enviar pautas por e-mail. Horários no fuso de Brasília (America/Sao_Paulo); o servidor envia mesmo com todos os computadores desligados.</p>
+          <p class="text-xs text-cohab-medium mt-0.5">Escreva o e-mail padrão, cole a lista de e-mails e escolha quando enviar. Horário de Brasília; o servidor envia mesmo com todos os computadores desligados.</p>
         </div>
-        ${M.enviosSub === 'campanhas' ? `<button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.editCampanha()"><i class="fa-solid fa-plus"></i> Nova campanha</button>` : ''}
+        ${M.enviosSub === 'campanhas' ? `<button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.editCampanha()"><i class="fa-solid fa-plus"></i> Novo e-mail</button>` : ''}
       </div>
       <div class="mt-4">${providerBanner()}</div>
       ${!can.admin() ? '<div class="rs-banner is-warn mt-3"><i class="fa-solid fa-shield-halved"></i><span>Para alterar envios, entre com a verificação em 2 etapas (ou em um dispositivo confiável).</span></div>' : ''}
@@ -493,7 +494,7 @@
   function renderCampanhas() {
     const body = $('envBody');
     if (!M.camp.length) {
-      body.innerHTML = `<div class="bg-cohab-bg/50 rounded-2xl border border-dashed border-cohab-border">${emptyState('fa-paper-plane', 'Nenhuma campanha criada.', 'Cadastre os destinatários e crie uma campanha, por exemplo: toda segunda-feira às 9h para o grupo Gerências.')}</div>`;
+      body.innerHTML = `<div class="bg-cohab-bg/50 rounded-2xl border border-dashed border-cohab-border">${emptyState('fa-envelope', 'Nenhum e-mail programado.', 'Clique em “Novo e-mail”, cole os e-mails e escolha, por exemplo, toda segunda-feira às 7h.')}</div>`;
       return;
     }
     const edit = can.admin();
@@ -502,10 +503,10 @@
       const canAct = edit && !['cancelada'].includes(c.status);
       return `<article class="rounded-2xl border border-cohab-border p-4 flex flex-col gap-3 bg-surface">
         <div class="flex items-start justify-between gap-2">
-          <h3 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${h(c.nome)}</h3>${chip(s.label, s.cls)}
+          <h3 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${h(c.assunto)}</h3>${chip(s.label, s.cls)}
         </div>
         <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-          <div class="col-span-2"><dt class="text-cohab-medium font-semibold">Público</dt><dd class="text-cohab-graphite">${a.total} destinatário(s) ativo(s)${a.grupos.length ? ` · ${h(a.grupos.join(', '))}` : ''}</dd></div>
+          <div class="col-span-2"><dt class="text-cohab-medium font-semibold">Para</dt><dd class="text-cohab-graphite">${a.total} e-mail(s)</dd></div>
           <div class="col-span-2"><dt class="text-cohab-medium font-semibold">Frequência</dt><dd class="text-cohab-graphite">${h(A().describe(c))}</dd></div>
           <div><dt class="text-cohab-medium font-semibold">Próxima execução</dt><dd class="text-cohab-graphite">${c.status === 'ativa' && c.next_run_at ? h(fmtInst(c.next_run_at)) : '—'}</dd></div>
           <div><dt class="text-cohab-medium font-semibold">Último envio</dt><dd class="text-cohab-graphite">${c.last_run_at ? h(fmtInst(c.last_run_at)) : '—'}</dd></div>
@@ -537,6 +538,8 @@
     return { valid, invalid, dup };
   }
 
+  const e0grupos = (d) => d.filter((x) => x.grupo_id).map((x) => x.grupo_id);
+
   function editCampanha(id) {
     if (!can.admin()) { showToast('Entre com a verificação em 2 etapas para editar campanhas.', 'error'); return; }
     const c = id ? M.camp.find((x) => x.id === id) : null;
@@ -544,36 +547,35 @@
     M.ed = {
       id: c?.id || null, status: c?.status || 'rascunho', public_token: c?.public_token || null,
       nome: c?.nome || '', assunto: c?.assunto || DEFAULT_ASSUNTO, corpo: c?.corpo || DEFAULT_CORPO,
-      tipo_agenda: c?.tipo_agenda || 'semanal', hora: (c?.hora || '09:00').slice(0, 5), dias_semana: c?.dias_semana?.length ? [...c.dias_semana] : [1],
+      tipo_agenda: c?.tipo_agenda || 'semanal', hora: (c?.hora || '07:00').slice(0, 5), dias_semana: c?.dias_semana?.length ? [...c.dias_semana] : [1],
       data_unica: c?.data_unica || '', dia_mes: c?.dia_mes || 1, regra_mes_curto: c?.regra_mes_curto || 'ultimo_dia',
       data_inicio: c?.data_inicio || todayISO(), fuso: c?.fuso || TZ,
       grupos: new Set(d.filter((x) => x.grupo_id).map((x) => x.grupo_id)),
       contatos: new Set(d.filter((x) => x.contato_id).map((x) => x.contato_id)),
       colar: '', cq: '',
     };
+    { // e-mails atuais (diretos + grupos antigos), um por linha
+      const ids = new Set(d.filter((x) => x.contato_id).map((x) => x.contato_id));
+      M.membros.filter((m) => e0grupos(d).includes(m.grupo_id)).forEach((m) => ids.add(m.contato_id));
+      M.ed.colar = [...ids].map((id) => M.contatos.find((ct) => ct.id === id)).filter((ct) => ct?.ativo).map((ct) => ct.email).join('\n');
+    }
     const e = M.ed;
     const dias = A().DIAS_CURTOS;
-    openM(`${modalHead(c ? 'Editar campanha' : 'Nova campanha', c ? 'Alterações valem para os próximos envios; o histórico não muda.' : 'Convite por e-mail para os setores enviarem pautas pelo formulário público.')}
+    openM(`${modalHead(c ? 'Editar e-mail' : 'Novo e-mail', c ? 'Alterações valem para os próximos envios; o histórico não muda.' : 'O e-mail leva o botão com o link do formulário de pautas.')}
       <form id="campForm" class="p-5 overflow-y-auto space-y-5" novalidate>
         <section class="grid grid-cols-1 gap-3">
-          <div><label for="cpNome" class="label-caps">Nome interno *</label><input id="cpNome" maxlength="120" class="input-base" value="${h(e.nome)}" placeholder="Ex.: Pautas semanais — Gerências" /></div>
           <div><label for="cpAssunto" class="label-caps">Assunto do e-mail *</label><input id="cpAssunto" maxlength="200" class="input-base" value="${h(e.assunto)}" /></div>
           <div><label for="cpCorpo" class="label-caps">Texto do e-mail *</label>
             <textarea id="cpCorpo" rows="8" maxlength="5000" data-autogrow class="input-base textarea-base">${h(e.corpo)}</textarea>
             <p class="text-[11px] text-cohab-medium mt-1">Texto simples (sem HTML). <code>[BOTAO]</code> marca onde entra o botão “Compartilhar agenda ou pauta”. O link alternativo é incluído automaticamente.</p></div>
         </section>
 
-        <section class="rounded-2xl border border-cohab-border p-4 space-y-3">
-          <h4 class="font-extrabold text-sm text-cohab-graphite">Destinatários <span id="cpCount" class="ml-1 rs-chip rs-tipo"></span></h4>
-          <p class="text-[11px] text-cohab-medium -mt-2">Cada pessoa recebe o e-mail individualmente; ninguém vê a lista de destinatários.</p>
-          <div><p class="label-caps">Grupos</p>
-            <div class="flex flex-wrap gap-1.5">${M.grupos.length ? M.grupos.map((g) => `<label class="rs-check"><input type="checkbox" data-grupo="${g.id}" ${e.grupos.has(g.id) ? 'checked' : ''}/> ${h(g.nome)} <span class="text-cohab-medium">(${M.membros.filter((m) => m.grupo_id === g.id).length})</span></label>`).join('') : '<span class="text-xs text-cohab-medium">Nenhum grupo. Crie em “Grupos”.</span>'}</div></div>
-          <div><label for="cpCq" class="label-caps">Contatos individuais</label>
-            <input id="cpCq" type="search" class="input-base mb-2" placeholder="Filtrar contatos…" />
-            <div id="cpContatos" class="max-h-44 overflow-y-auto rounded-xl border border-cohab-border p-2 space-y-0.5"></div></div>
-          <div><label for="cpColar" class="label-caps">Colar e-mails</label>
-            <textarea id="cpColar" rows="2" class="input-base textarea-base" data-autogrow placeholder="Separe por vírgula, ponto e vírgula ou linha"></textarea>
-            <p id="cpColarInfo" class="text-[11px] text-cohab-medium mt-1"></p></div>
+        <section class="rounded-2xl border border-cohab-border p-4 space-y-2">
+          <h4 class="font-extrabold text-sm text-cohab-graphite">Para quem <span id="cpCount" class="ml-1 rs-chip rs-tipo"></span></h4>
+          <label for="cpColar" class="sr-only">E-mails</label>
+          <textarea id="cpColar" rows="5" class="input-base textarea-base" data-autogrow placeholder="Cole os e-mails aqui, separados por vírgula, ponto e vírgula ou um por linha">${h(e.colar)}</textarea>
+          <p id="cpColarInfo" class="text-[11px] text-cohab-medium"></p>
+          <p class="text-[11px] text-cohab-medium">Cada pessoa recebe o e-mail individualmente; ninguém vê os outros endereços.</p>
         </section>
 
         <section class="rounded-2xl border border-cohab-border p-4 space-y-3">
@@ -589,9 +591,9 @@
         </section>
 
         ${e.public_token ? `<section class="rounded-2xl border border-cohab-border p-4 space-y-2">
-          <h4 class="font-extrabold text-sm text-cohab-graphite">Link público desta campanha</h4>
+          <h4 class="font-extrabold text-sm text-cohab-graphite">Link do formulário que vai neste e-mail</h4>
           <p class="text-xs break-all"><a class="rs-link" target="_blank" rel="noopener" href="${h(portalUrl(e.public_token))}">${h(portalUrl(e.public_token))}</a></p>
-          <p class="text-[11px] text-cohab-medium">O código no link só identifica a campanha de origem; não identifica quem responde.</p>
+          <p class="text-[11px] text-cohab-medium">O código no final do link só mostra de qual e-mail a resposta veio; não identifica a pessoa.</p>
         </section>` : ''}
 
         <section class="rounded-2xl border border-cohab-border p-4 space-y-3">
@@ -615,7 +617,7 @@
         <button type="button" id="cpMainBtn" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.saveCampanha('principal', this)"></button>
       </div>`, true);
     const form = $('campForm');
-    form.addEventListener('input', (ev) => { readForm(); if (ev.target.id === 'cpCq') renderPicker(); updateAgendaPreview(); updateCount(); });
+    form.addEventListener('input', () => { readForm(); updateAgendaPreview(); updateCount(); });
     form.addEventListener('change', (ev) => {
       if (ev.target.name === 'cpTipo') { readForm(); renderAgendaFields(); }
       if (ev.target.dataset.grupo) { ev.target.checked ? e.grupos.add(ev.target.dataset.grupo) : e.grupos.delete(ev.target.dataset.grupo); }
@@ -623,20 +625,20 @@
       if (ev.target.dataset.dia !== undefined) { const n = +ev.target.dataset.dia; e.dias_semana = ev.target.checked ? [...new Set([...e.dias_semana, n])].sort() : e.dias_semana.filter((x) => x !== n); }
       readForm(); updateAgendaPreview(); updateCount();
     });
-    renderPicker(); renderAgendaFields(); updateCount();
+    renderAgendaFields(); updateCount();
     M.edDias = dias;
   }
 
   function readForm() {
     const e = M.ed; if (!e || !$('campForm')) return;
-    e.nome = $('cpNome').value; e.assunto = $('cpAssunto').value; e.corpo = $('cpCorpo').value;
+    e.assunto = $('cpAssunto').value; e.corpo = $('cpCorpo').value; e.nome = (e.assunto || 'E-mail padrão').slice(0, 120);
     e.tipo_agenda = document.querySelector('input[name="cpTipo"]:checked')?.value || 'semanal';
     if ($('cpHora')) e.hora = $('cpHora').value;
     if ($('cpData')) e.data_unica = $('cpData').value;
     if ($('cpDiaMes')) e.dia_mes = +$('cpDiaMes').value;
     if ($('cpInicio')) e.data_inicio = $('cpInicio').value;
     const regra = document.querySelector('input[name="cpRegra"]:checked'); if (regra) e.regra_mes_curto = regra.value;
-    e.cq = $('cpCq').value; e.colar = $('cpColar').value;
+    e.colar = $('cpColar').value;
   }
 
   function renderPicker() {
@@ -650,16 +652,12 @@
 
   function updateCount() {
     const e = M.ed; if (!e) return;
-    const ids = new Set([...e.contatos]);
-    M.membros.filter((m) => e.grupos.has(m.grupo_id)).forEach((m) => ids.add(m.contato_id));
-    const emails = new Set([...ids].map((id) => M.contatos.find((c) => c.id === id)).filter((c) => c?.ativo).map((c) => c.email));
     const p = parseEmails(e.colar);
-    let novos = 0; p.valid.forEach((x) => { if (!emails.has(x)) { emails.add(x); novos++; } });
-    $('cpCount').textContent = `${emails.size} válido(s)`;
+    $('cpCount').textContent = `${p.valid.length} e-mail(s)`;
     $('cpColarInfo').textContent = e.colar.trim()
-      ? `${p.valid.length} e-mail(s) válido(s) (${novos} novo(s) na campanha)${p.dup ? ` · ${p.dup} repetido(s) ignorado(s)` : ''}${p.invalid.length ? ` · ${p.invalid.length} inválido(s): ${p.invalid.slice(0, 3).join(', ')}${p.invalid.length > 3 ? '…' : ''}` : ''}. Os novos serão salvos em Destinatários.`
-      : '';
-    e.totalValidos = emails.size;
+      ? `${p.valid.length} válido(s)${p.dup ? ` · ${p.dup} repetido(s) ignorado(s)` : ''}${p.invalid.length ? ` · ${p.invalid.length} inválido(s): ${p.invalid.slice(0, 3).join(', ')}${p.invalid.length > 3 ? '…' : ''}` : ''}`
+      : 'Nenhum e-mail ainda.';
+    e.totalValidos = p.valid.length;
   }
 
   function renderAgendaFields() {
@@ -694,7 +692,6 @@
   }
 
   function validateCampanha(e) {
-    if (e.nome.trim().length < 1) return ['cpNome', 'Informe o nome interno.'];
     if (!e.assunto.trim()) return ['cpAssunto', 'Informe o assunto.'];
     if (!e.corpo.trim()) return ['cpCorpo', 'Escreva o texto do e-mail.'];
     if (e.tipo_agenda !== 'agora') {
@@ -712,6 +709,8 @@
     const err = validateCampanha(e);
     if (err) { showToast(err[1], 'error'); if (err[0]) $(err[0])?.focus(); return null; }
     const p = parseEmails(e.colar);
+    if (p.invalid.length) { showToast(`Corrija ou apague o(s) e-mail(s) inválido(s): ${p.invalid.slice(0, 3).join(', ')}`, 'error'); $('cpColar').focus(); return null; }
+    e.contatos = new Set(); e.grupos = new Set();
     if (p.valid.length) {
       const existentes = new Set(M.contatos.map((c) => c.email));
       const novos = p.valid.filter((x) => !existentes.has(x)).map((email) => ({ nome: email.split('@')[0].replace(/[._-]+/g, ' ').trim() || email, email }));
@@ -721,7 +720,9 @@
       }
       const all = await sb.from('contatos').select('*').in('email', p.valid);
       if (all.error) { showToast(translateError(all.error), 'error'); return null; }
-      (all.data || []).forEach((c) => { e.contatos.add(c.id); if (!M.contatos.find((x) => x.id === c.id)) M.contatos.push(c); });
+      const inativos = (all.data || []).filter((c) => !c.ativo).map((c) => c.id);
+      if (inativos.length) await sb.from('contatos').update({ ativo: true }).in('id', inativos);
+      (all.data || []).forEach((c) => { e.contatos.add(c.id); if (!M.contatos.find((x) => x.id === c.id)) M.contatos.push({ ...c, ativo: true }); });
     }
     const row = {
       nome: e.nome.trim(), assunto: e.assunto.trim(), corpo: e.corpo.trim(), tipo_agenda: e.tipo_agenda, fuso: e.fuso,
@@ -738,7 +739,6 @@
     if (!del.ok) return null;
     const rows = [...[...e.grupos].map((g) => ({ campanha_id: camp.id, grupo_id: g })), ...[...e.contatos].map((c) => ({ campanha_id: camp.id, contato_id: c }))];
     if (rows.length) { const ins = await dbRun(sb.from('campanha_destinatarios').insert(rows)); if (!ins.ok) return null; }
-    $('cpColar').value = ''; e.colar = '';
     return camp;
   }
 
@@ -761,15 +761,15 @@
   function activate(id) {
     const c = M.camp.find((x) => x.id === id); if (!c) return;
     const a = audience(id);
-    if (!a.total) { showToast('Adicione ao menos um destinatário ativo antes de ativar.', 'error'); return; }
+    if (!a.total) { showToast('Cole ao menos um e-mail antes de ativar.', 'error'); return; }
     const next = A().nextOccurrence(c, Date.now());
     if (!next) { showToast('Não há próxima ocorrência para esta programação.', 'error'); return; }
-    openConfirmModal(c.status === 'pausada' ? 'Retomar campanha' : 'Ativar campanha',
-      `"${c.nome}" — ${A().describe(c)}.\nPróximo envio: ${A().formatInstant(next, TZ)} (horário de Brasília).\nPúblico atual: ${a.total} destinatário(s), enviados individualmente.${M.provider && !M.provider.configurado ? '\n\nAtenção: o serviço de e-mail ainda não está configurado no servidor; nada será enviado até a configuração.' : ''}`,
+    openConfirmModal(c.status === 'pausada' ? 'Retomar envio programado' : 'Ativar envio programado',
+      `${A().describe(c)}.\nPróximo envio: ${A().formatInstant(next, TZ)} (horário de Brasília).\nPara ${a.total} e-mail(s), enviados individualmente.${M.provider && !M.provider.configurado ? '\n\nAtenção: o serviço de e-mail ainda não está configurado no servidor; nada será enviado até a configuração.' : ''}`,
       async () => {
         closeConfirmModal();
         const r = await callDisparos('schedule', { campanha_id: id });
-        if (r.ok) { showToast(`Campanha ativa. Próximo envio: ${fmtInst(r.data.next_run_at)}.`); loadEnvios(true); }
+        if (r.ok) { showToast(`Programado. Próximo envio: ${fmtInst(r.data.next_run_at)}.`); loadEnvios(true); }
       }, c.status === 'pausada' ? 'Retomar' : 'Ativar');
   }
 
@@ -780,16 +780,16 @@
 
   function cancel(id) {
     const c = M.camp.find((x) => x.id === id);
-    openConfirmModal('Cancelar campanha', `Cancelar "${c?.nome}"? Os envios futuros deixam de acontecer. O histórico é mantido. Para usar de novo, duplique a campanha.`, async () => {
+    openConfirmModal('Cancelar envio programado', `Cancelar "${c?.assunto}"? Os envios futuros deixam de acontecer. O histórico é mantido. Para usar de novo, duplique.`, async () => {
       closeConfirmModal();
       const r = await dbRun(sb.from('campanhas').update({ status: 'cancelada', next_run_at: null }).eq('id', id).select('id'), 'Campanha cancelada.');
       if (r.ok) loadEnvios(true);
-    }, 'Cancelar campanha');
+    }, 'Cancelar envios');
   }
 
   function removeCampanha(id) {
     const c = M.camp.find((x) => x.id === id);
-    openConfirmModal('Excluir rascunho', `Excluir o rascunho "${c?.nome}"? Esta ação não pode ser desfeita.`, async () => {
+    openConfirmModal('Excluir rascunho', `Excluir o rascunho "${c?.assunto}"? Esta ação não pode ser desfeita.`, async () => {
       closeConfirmModal();
       const r = await dbRun(sb.from('campanhas').delete().eq('id', id).eq('status', 'rascunho').select('id'), 'Rascunho excluído.');
       if (r.ok) loadEnvios(true);
@@ -799,7 +799,7 @@
   async function duplicate(id) {
     const c = M.camp.find((x) => x.id === id); if (!c) return;
     const { id: _i, public_token: _t, created_at: _c, updated_at: _u, next_run_at: _n, last_run_at: _l, aviso: _a, created_by: _b, status: _s, ...rest } = c;
-    const ins = await dbRun(sb.from('campanhas').insert({ ...rest, nome: `${c.nome} (cópia)`.slice(0, 120), status: 'rascunho' }).select().single(), 'Campanha duplicada como rascunho.');
+    const ins = await dbRun(sb.from('campanhas').insert({ ...rest, nome: `${c.nome} (cópia)`.slice(0, 120), status: 'rascunho' }).select().single(), 'Duplicado como rascunho.');
     if (!ins.ok) return;
     const rows = M.dest.filter((d) => d.campanha_id === id).map((d) => ({ campanha_id: ins.data.id, contato_id: d.contato_id, grupo_id: d.grupo_id }));
     if (rows.length) await dbRun(sb.from('campanha_destinatarios').insert(rows));
@@ -810,9 +810,9 @@
   function sendNow(id) {
     const c = M.camp.find((x) => x.id === id); if (!c) return;
     const a = audience(id);
-    if (!a.total) { showToast('Esta campanha não tem destinatários ativos.', 'error'); return; }
+    if (!a.total) { showToast('Cole ao menos um e-mail antes de enviar.', 'error'); return; }
     if (M.provider && !M.provider.configurado) { showToast('O serviço de e-mail ainda não foi configurado no servidor. Nenhum e-mail foi enviado.', 'error'); return; }
-    openConfirmModal('Enviar agora', `Enviar "${c.assunto}" agora para ${a.total} destinatário(s)? Cada pessoa recebe individualmente. Esta ação dispara e-mails reais.`, async () => {
+    openConfirmModal('Enviar agora', `Enviar "${c.assunto}" agora para ${a.total} e-mail(s)? Cada pessoa recebe individualmente. Esta ação dispara e-mails reais.`, async () => {
       const btn = $('confirmAcceptBtn'); setButtonLoading(btn, true, 'Enviando…');
       const r = await callDisparos('send_now', { campanha_id: id, confirm: true });
       setButtonLoading(btn, false); closeConfirmModal();
@@ -853,7 +853,7 @@
     const c = M.camp.find((x) => x.id === id);
     const { data, error } = await sb.from('campanha_execucoes').select('*').eq('campanha_id', id).order('created_at', { ascending: false }).limit(50);
     if (error) { showToast(translateError(error), 'error'); return; }
-    openM(`${modalHead(`Histórico · ${h(c?.nome || '')}`, '“Aceito pelo provedor” confirma que o serviço de e-mail recebeu a mensagem, não que ela chegou à caixa de entrada.')}
+    openM(`${modalHead(`Histórico · ${h(c?.assunto || '')}`, '“Aceito pelo provedor” confirma que o serviço de e-mail recebeu a mensagem, não que ela chegou à caixa de entrada.')}
       <div class="p-5 overflow-y-auto space-y-3">${(data || []).length ? data.map((x) => `<details class="rounded-2xl border border-cohab-border" data-exec="${x.id}">
         <summary class="p-3.5 cursor-pointer flex flex-wrap items-center justify-between gap-2">
           <span class="text-sm font-bold text-cohab-graphite">${h(fmtInst(x.agendada_para))} <span class="text-xs font-semibold text-cohab-medium">· ${x.tipo === 'teste' ? 'Teste' : x.tipo === 'manual' ? 'Envio manual' : 'Agendado'}</span></span>
@@ -1049,11 +1049,18 @@
   // ---------------------------------------------------------------- setores
   function renderSetores() {
     const body = $('envBody'); const edit = can.admin();
-    body.innerHTML = `<p class="text-xs text-cohab-medium mb-3">Lista oficial exibida no campo “Gerência, assessoria ou setor” do formulário público (com a opção “Outro”). Enquanto estiver vazia, o formulário pede que a pessoa digite o nome do setor. Use os nomes oficiais do organograma da Companhia.</p>
+    const sugeridos = M.setores.filter((s) => s.sugerido);
+    body.innerHTML = `<p class="text-xs text-cohab-medium mb-3">Lista que aparece no formulário: a pessoa digita e escolhe a sua. Se não encontrar, ela pode adicionar o nome, que chega aqui para você aprovar ou recusar.</p>
       ${edit ? `<form id="stForm" class="flex flex-col sm:flex-row gap-2.5 bg-cohab-bg p-4 rounded-2xl border border-cohab-border" novalidate>
         <div class="flex-1"><label for="stNome" class="label-caps">Setor</label><textarea id="stNome" rows="1" data-autogrow class="input-base bg-surface textarea-base" placeholder="Um por linha para adicionar vários"></textarea></div>
         <div class="flex items-end"><button class="btn-primary h-10 px-4 text-xs" type="submit"><i class="fa-solid fa-plus"></i> Adicionar</button></div></form>` : ''}
-      <ul class="mt-4 flex flex-wrap gap-2">${M.setores.map((s) => `<li class="rs-setor ${s.ativo ? '' : 'opacity-60'}"><span>${h(s.nome)}</span>
+      ${sugeridos.length ? `<div class="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+        <h4 class="font-extrabold text-sm text-cohab-graphite"><i class="fa-solid fa-circle-plus mr-1.5 text-amber-600"></i>Sugeridos por quem preencheu o formulário</h4>
+        <p class="text-[11px] text-cohab-medium mt-0.5 mb-3">Aprove para aparecer na lista, ou recuse para não aparecer. A resposta da pessoa já chegou normalmente.</p>
+        <ul class="space-y-2">${sugeridos.map((s) => `<li class="flex flex-wrap items-center justify-between gap-2 bg-surface rounded-xl border border-cohab-border px-3 py-2"><span class="text-sm font-semibold text-cohab-graphite break-words">${h(s.nome)}</span>
+          ${edit ? `<span class="flex gap-1.5"><button type="button" class="rs-btn" onclick="AscomInbox.aprovarSetor('${s.id}', true)"><i class="fa-solid fa-check"></i> Aprovar</button><button type="button" class="rs-btn rs-btn-danger" onclick="AscomInbox.aprovarSetor('${s.id}', false)"><i class="fa-solid fa-xmark"></i> Recusar</button></span>` : ''}</li>`).join('')}</ul>
+      </div>` : ''}
+      <ul class="mt-4 flex flex-wrap gap-2">${M.setores.filter((s) => !s.sugerido).map((s) => `<li class="rs-setor ${s.ativo ? '' : 'opacity-60'}"><span>${h(s.nome)}</span>
         ${edit ? `<button type="button" onclick="AscomInbox.toggleSetor('${s.id}')" class="rs-icon" aria-label="${s.ativo ? 'Ocultar do formulário' : 'Mostrar no formulário'}" title="${s.ativo ? 'Ocultar do formulário' : 'Mostrar no formulário'}"><i class="fa-regular ${s.ativo ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
         <button type="button" onclick="AscomInbox.removeSetor('${s.id}')" class="rs-icon hover:!text-red-600" aria-label="Remover"><i class="fa-solid fa-xmark"></i></button>` : ''}</li>`).join('') || '<li class="text-xs text-cohab-medium">Nenhum setor cadastrado.</li>'}</ul>`;
     if (edit) $('stForm').addEventListener('submit', async (ev) => {
@@ -1064,6 +1071,10 @@
       const r = await dbRun(sb.from('setores').insert(nomes.map((nome) => ({ nome }))), `${nomes.length} setor(es) adicionado(s).`);
       if (r.ok) loadEnvios(true);
     });
+  }
+  async function aprovarSetor(id, ok) {
+    const r = await dbRun(sb.from('setores').update({ sugerido: false, ativo: !!ok }).eq('id', id), ok ? 'Setor aprovado: já aparece no formulário.' : 'Sugestão recusada.');
+    if (r.ok) loadEnvios(true);
   }
   async function toggleSetor(id) { const s = M.setores.find((x) => x.id === id); const r = await dbRun(sb.from('setores').update({ ativo: !s.ativo }).eq('id', id)); if (r.ok) loadEnvios(true); }
   function removeSetor(id) {
@@ -1079,7 +1090,7 @@
     open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal,
     sub: (k) => { M.enviosSub = k; renderEnvios(); },
     editCampanha, saveCampanha, activate, pause, cancel, duplicate, removeCampanha, sendNow, preview, sendTest, history, retry,
-    importContatos, toggleContato, editContato, removeContato, contatoHist, groupMembers, removeGroup, toggleSetor, removeSetor,
+    aprovarSetor, importContatos, toggleContato, editContato, removeContato, contatoHist, groupMembers, removeGroup, toggleSetor, removeSetor,
     _parseEmails: parseEmails,
   };
 })();
