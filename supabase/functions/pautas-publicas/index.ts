@@ -247,6 +247,12 @@ Deno.serve(async (req) => {
         throw new HttpError(500, "Não foi possível registrar agora. Tente novamente em instantes.");
       }
 
+      // Setor digitado em "Outro": entra como sugestão para a ASCOM aprovar (não aparece no formulário até lá)
+      if (clean(body.setor, 120) === "Outro") {
+        const { data: ja } = await db.from("setores").select("id").ilike("nome", setor.replace(/[%_\\]/g, "\\$&")).maybeSingle();
+        if (!ja) await db.from("setores").insert({ nome: setor, ativo: false, sugerido: true });
+      }
+
       await db.from("pauta_recebida_eventos").insert({
         pauta_recebida_id: ins.data.id, actor_nome: "Portal público", acao: "recebida",
         detalhe: campanhaId ? "Recebida pelo link de uma campanha de e-mail." : "Recebida pelo portal público.",
