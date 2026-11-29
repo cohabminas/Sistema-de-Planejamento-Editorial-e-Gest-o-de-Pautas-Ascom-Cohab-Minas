@@ -250,7 +250,7 @@ function translateError(error) {
   }
   if (/JWT expired|invalid jwt|session/i.test(msg)) return 'Sua sessão expirou. Entre novamente.';
   if (code === '23514') return 'Dados inválidos: verifique o tamanho dos campos.';
-  if (code === '23505') return 'Este registro já existe.';
+  if (code === '23505') return /convertida/i.test(msg) ? msg : 'Este registro já existe.';
   if (/Failed to fetch|NetworkError/i.test(msg)) return 'Sem conexão com o servidor. Verifique sua internet.';
   if (/rate limit/i.test(msg)) return 'Limite de envio de e-mails atingido. Tente mais tarde ou peça uma senha temporária ao administrador.';
   if (/AAL2|aal2|insufficient_aal/i.test(msg)) return 'Esta ação exige o código de 2 etapas. Saia e entre novamente informando o código.';
@@ -719,6 +719,7 @@ async function loadAll() {
     state.loaded = true;
     renderEditoriaOptions($('pautaEditoria')?.value || 'Serviços');
     renderAll();
+    window.AscomInbox?.onReload?.();
     setSync(state.channel ? 'live' : 'ok');
   } catch (e) {
     setSync('error');
@@ -1477,6 +1478,7 @@ function renderCompleted() {
 // SUGESTÕES
 // =============================================================================
 function renderSuggestions() {
+  window.AscomInbox?.renderShell?.();
   const container = $('suggestionsList');
   container.innerHTML = '';
   const q = stripAccents(($('searchInput').value || '').trim().toLowerCase());
@@ -1828,6 +1830,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
   closeAllDropdowns();
   const editable = can.edit();
   $('fromSuggestionId').value = '';
+  $('fromRespostaId').value = '';
   $('pautaNovaEditoriaWrapper').classList.add('hidden');
   $('modalSubtitle').textContent = 'Preencha os blocos abaixo para organizar a demanda no calendário';
   renderAssigneeOptions();
@@ -1926,6 +1929,24 @@ async function savePauta(event) {
   };
 
   const btn = $('pautaSaveBtn');
+  // Conversão de resposta do portal em pauta: transação atômica no banco (sem duplicar)
+  const fromRespostaId = $('fromRespostaId').value;
+  if (fromRespostaId && !id) {
+    setButtonLoading(btn, true, 'Convertendo…');
+    const conv = await dbRun(sb.rpc('pauta_recebida_converter', {
+      p_id: fromRespostaId, p_titulo: payload.titulo, p_data: payload.data, p_tipo: payload.tipo, p_nivel: payload.nivel,
+      p_status: payload.status, p_responsaveis: payload.responsaveis, p_formato: payload.formato,
+      p_editoria: payload.editoria, p_descricao: payload.descricao
+    }), 'Resposta convertida em pauta!');
+    setButtonLoading(btn, false);
+    if (!conv.ok) return;
+    closePautaModal();
+    const [cy, cm] = data.split('-').map(Number);
+    if (cy && cm) { currentYear = cy; currentMonth = cm - 1; }
+    await loadAll();
+    window.AscomInbox?.afterConvert?.(fromRespostaId, conv.data);
+    return;
+  }
   setButtonLoading(btn, true, 'Salvando…');
   let res;
   if (id) {

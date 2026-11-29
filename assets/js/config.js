@@ -19,6 +19,14 @@ window.COHAB_CONFIG = Object.freeze({
   // Nome da Edge Function de gestão de usuários
   ADMIN_FUNCTION: 'admin-users',
 
+  // Portal público de pautas (/pautas): e-mail institucional de contato da ASCOM
+  // exibido no aviso de privacidade. Deixe vazio para não exibir um endereço.
+  ASCOM_EMAIL: '',
+
+  // Edge Functions do módulo de pautas e disparos
+  PUBLIC_FUNCTION: 'pautas-publicas',
+  DISPAROS_FUNCTION: 'disparos',
+
   // Deve refletir public.mfa_required_for_admin() no banco
   ADMIN_REQUIRES_MFA: true
 });
