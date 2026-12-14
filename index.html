@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.3.3" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.4.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -445,13 +445,19 @@
       <div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-cohab-border">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-cohab-terracotta"></i> Histórico e lixeira</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Registro automático e imutável gerado pelo servidor. Pautas excluídas ficam na lixeira e podem ser restauradas por quem as criou.</p>
-            <div class="log-switch mt-3" role="tablist" aria-label="Histórico ou lixeira">
+            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-cohab-terracotta"></i> Histórico, lixeira e sugestões</h2>
+            <p id="logViewInfo" class="text-xs text-cohab-medium mt-0.5">Registro automático e imutável gerado pelo servidor.</p>
+            <div class="log-switch mt-3" role="tablist" aria-label="Histórico, lixeira ou sugestões de categorização">
               <button type="button" role="tab" data-log-view="historico" onclick="setLogView('historico')"><i class="fa-solid fa-list-ul"></i> Histórico</button>
               <button type="button" role="tab" data-log-view="lixeira" onclick="setLogView('lixeira')"><i class="fa-regular fa-trash-can"></i> Lixeira <span id="trashCount" class="sug-new-badge hidden"></span></button>
+              <button type="button" role="tab" data-log-view="sugestoes" onclick="setLogView('sugestoes')"><i class="fa-solid fa-wand-magic-sparkles"></i> Sugestões de categorização</button>
             </div>
           </div>
+          <select id="sugCatFiltro" onchange="renderSugCat()" aria-label="Filtrar sugestões" class="hidden bg-cohab-bg text-cohab-graphite border border-cohab-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none">
+            <option value="todos">Destinos e formatos</option>
+            <option value="destino">Só destinos</option>
+            <option value="formato">Só formatos</option>
+          </select>
           <select id="logFilterAction" onchange="renderLogs()" aria-label="Filtrar ações do histórico" class="bg-cohab-bg text-cohab-graphite border border-cohab-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none">
             <option value="ALL">Todas as ações</option>
             <option value="CRIAÇÃO">Criações</option>
@@ -472,6 +478,7 @@
         </form>
         <div id="logsContainer" class="mt-4 space-y-2 max-h-[560px] overflow-y-auto pr-1"></div>
         <div id="trashContainer" class="hidden mt-4 space-y-2 max-h-[620px] overflow-y-auto pr-1"></div>
+        <div id="sugCatContainer" class="hidden mt-4 space-y-2 max-h-[620px] overflow-y-auto pr-1"></div>
       </div>
     </div>
 
@@ -922,11 +929,11 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.3.3"></script>
-  <script src="assets/js/canais.js?v=3.3.3"></script>
-  <script src="assets/js/app.js?v=3.3.3"></script>
-  <script src="assets/js/agenda.js?v=3.3.3"></script>
-  <script src="assets/js/pautas-admin.js?v=3.3.3"></script>
-  <script src="assets/js/motion.js?v=3.3.3"></script>
+  <script src="assets/js/config.js?v=3.4.0"></script>
+  <script src="assets/js/canais.js?v=3.4.0"></script>
+  <script src="assets/js/app.js?v=3.4.0"></script>
+  <script src="assets/js/agenda.js?v=3.4.0"></script>
+  <script src="assets/js/pautas-admin.js?v=3.4.0"></script>
+  <script src="assets/js/motion.js?v=3.4.0"></script>
 </body>
 </html>
