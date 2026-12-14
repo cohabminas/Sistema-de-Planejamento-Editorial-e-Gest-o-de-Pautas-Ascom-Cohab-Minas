@@ -57,6 +57,8 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 **3.2.3** — grade com caixas de altura padrão e título em uma linha (reticências; título completo ao passar o mouse), mesmo espaçamento entre feriado, caixa, bolinhas e a borda do dia, e linha de resumo só com as bolinhas de status. O dia escolhido recebe o mesmo destaque suave do dia de hoje, sem rolar a página. A lista abaixo do calendário foi reorganizada (título, status e prioridade no topo; data, classificação, editoria e responsáveis em colunas; destinos com formatos; briefing). Textos explicativos repetidos saíram do cadastro.
 
+**3.2.4 a 3.2.6** — a legenda acompanha a rolagem e tem rolagem própria; o menu de status dos cartões abre por cima do calendário; as explicações de Prioridade e Status na legenda ficam num ícone ⓘ. Na Categorização, o botão “+” cadastra um destino novo (ícone de etiqueta) e o “+” redondo de cada destino cadastra um formato novo; ficam salvos para toda a equipe (`canais_personalizados` e `formatos_personalizados`, migração `014_destinos_formatos_personalizados.sql`). Cadastro: editores e administradores; remoção: administradores (pelo banco).
+
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 
 **Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`
