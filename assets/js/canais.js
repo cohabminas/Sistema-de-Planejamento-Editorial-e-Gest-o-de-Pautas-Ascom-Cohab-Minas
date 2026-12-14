@@ -61,10 +61,11 @@
     (canais || []).forEach((c) => {
       if (!c?.id || MAPA[c.id]) return;
       const item = { id: c.id, nome: c.nome, icone: ICONE_PERSONALIZADO, cor: COR_PERSONALIZADA, formatos: [], personalizado: true };
-      MAPA[c.id] = item; HIST_DESTINOS.push(item);
+      MAPA[c.id] = item;
+      if (!c.removida_em) HIST_DESTINOS.push(item); // excluída: o nome segue nas demandas, mas não é sugerido
     });
     Object.keys(FORMATOS_EXTRA).forEach((k) => delete FORMATOS_EXTRA[k]);
-    (formatos || []).forEach((f) => { if (f?.canal && f?.nome) (FORMATOS_EXTRA[f.canal] ||= []).push(f.nome); });
+    (formatos || []).forEach((f) => { if (f?.canal && f?.nome && !f.removida_em) (FORMATOS_EXTRA[f.canal] ||= []).push(f.nome); });
   }
   /** Identificador estável para um destino novo ("Rádio Itatiaia" → "c-radio-itatiaia"). */
   const novoId = (nome) => 'c-' + String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '');
@@ -74,7 +75,7 @@
   const acharDestino = (nome) => [...LISTA, ...HIST_DESTINOS].find((c) => chave(c.nome) === chave(nome) || c.id === novoId(nome)) || null;
   /** Registra (em memória) um destino novo criado agora. */
   function lembrarDestino(id, nome) {
-    if (MAPA[id]) return MAPA[id];
+    if (MAPA[id]) { if (!HIST_DESTINOS.includes(MAPA[id])) HIST_DESTINOS.push(MAPA[id]); return MAPA[id]; }
     const item = { id, nome, icone: ICONE_PERSONALIZADO, cor: COR_PERSONALIZADA, formatos: [], personalizado: true };
     MAPA[id] = item; HIST_DESTINOS.push(item); return item;
   }

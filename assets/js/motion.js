@@ -156,7 +156,7 @@
   // ---------------------------------------------------------------- listas: entrada, saída e reorganização suaves
   // Observa as listas do sistema: itens novos entram em cascata; os que continuam deslizam
   // até a nova posição (FLIP), inclusive quando algo é removido ou a ordem muda.
-  const LISTAS = '#hierarchyList, #completedList, #suggestionsList, #logsContainer, #trashContainer, #rsList, #usersTableBody, #pautaFormatosBox, #pautaResponsaveisList, #pautaCanaisGroup, #sugNotifPanel, #mfaFactorsList, #trustedDevicesList';
+  const LISTAS = '#hierarchyList, #completedList, #suggestionsList, #logsContainer, #trashContainer, #rsList, #usersTableBody, #pautaFormatosBox, #pautaResponsaveisList, #pautaCanaisGroup, #sugCatContainer, #sugNotifPanel, #mfaFactorsList, #trustedDevicesList';
   const estado = new WeakMap(); // container -> { pos: Map(chave -> {x, y}), largura }
   const chaveDe = (el) => el.getAttribute('data-pauta-card') || el.dataset.id || el.dataset.key || el.querySelector?.('[data-pauta-card]')?.getAttribute('data-pauta-card')
     || el.querySelector?.('input[value]')?.value || (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);

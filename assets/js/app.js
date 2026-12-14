@@ -749,8 +749,8 @@ async function loadAll() {
       sb.from('profiles').select('id, nome, email, role, ativo, created_at').order('nome', { ascending: true }),
       sb.from('editorias').select('nome').order('nome', { ascending: true }),
       sb.from('config_prioridade').select('urgente_ate, alta_ate, media_ate').eq('id', 1).maybeSingle(),
-      sb.from('canais_personalizados').select('id, nome').order('created_at', { ascending: true }),
-      sb.from('formatos_personalizados').select('canal, nome').order('created_at', { ascending: true })
+      sb.from('canais_personalizados').select('id, nome, removida_em').order('created_at', { ascending: true }),
+      sb.from('formatos_personalizados').select('canal, nome, removida_em').order('created_at', { ascending: true })
     ]);
     const firstErr = [p, s, l, pr, ed].find(r => r.error)?.error;
     if (firstErr) throw firstErr;
@@ -1887,11 +1887,78 @@ const LOG_ICONS = {
 };
 
 let logView = 'historico';
+const LOG_VIEW_INFO = {
+  historico: 'Registro automático e imutável gerado pelo servidor.',
+  lixeira: 'Pautas excluídas ficam na lixeira e podem ser restauradas por quem as criou.',
+  sugestoes: 'Nomes já usados que aparecem ao digitar na Categorização (Tab completa). Excluir tira só a sugestão; as demandas não mudam.'
+};
 let trashItems = null;
 function setLogView(v) {
-  logView = v === 'lixeira' ? 'lixeira' : 'historico';
+  logView = ['lixeira', 'sugestoes'].includes(v) ? v : 'historico';
   renderLogs();
   if (logView === 'lixeira') loadTrash();
+  if (logView === 'sugestoes') loadSugCat();
+}
+
+// ---------------------------------------------------------------- Sugestões de categorização
+// Histórico do preenchimento automático (destinos e formatos digitados pelo "+").
+// Excluir tira o nome das sugestões; as demandas já cadastradas não mudam.
+let sugCatItens = null;
+async function loadSugCat() {
+  const [c, f] = await Promise.all([
+    sb.from('canais_personalizados').select('id, nome, created_by, created_at, removida_em').order('created_at', { ascending: false }),
+    sb.from('formatos_personalizados').select('id, canal, nome, created_by, created_at, removida_em').order('created_at', { ascending: false })
+  ]);
+  if (c.error || f.error) { showToast(translateError(c.error || f.error), 'error'); sugCatItens = []; }
+  else {
+    // mantém o preenchimento automático igual ao que está no banco
+    CanaisCohab.definirPersonalizados([...c.data].reverse(), [...f.data].reverse());
+    sugCatItens = [
+      ...c.data.filter(x => !x.removida_em).map(x => ({ tipo: 'destino', ref: x.id, nome: x.nome, canal: x.id, por: x.created_by, em: x.created_at })),
+      ...f.data.filter(x => !x.removida_em).map(x => ({ tipo: 'formato', ref: x.id, nome: x.nome, canal: x.canal, por: x.created_by, em: x.created_at }))
+    ].sort((a, b) => String(b.em).localeCompare(String(a.em)));
+  }
+  if (currentTab === 'logs') renderSugCat();
+}
+function renderSugCat() {
+  const box = $('sugCatContainer');
+  if (!box || logView !== 'sugestoes') return;
+  if (sugCatItens === null) { box.innerHTML = '<p class="p-6 text-center text-xs text-cohab-medium"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Carregando…</p>'; return; }
+  const filtro = $('sugCatFiltro')?.value || 'todos';
+  const lista = sugCatItens.filter(i => filtro === 'todos' || i.tipo === filtro);
+  if (!lista.length) { box.innerHTML = emptyState('fa-wand-magic-sparkles', 'Nenhuma sugestão registrada.', 'Destinos e formatos digitados pelo “+” na Categorização aparecem aqui.'); return; }
+  const nomeDe = (id) => state.profiles.find(p => p.id === id)?.nome || '—';
+  box.innerHTML = lista.map(i => {
+    const c = CanaisCohab.info(i.canal);
+    const rot = i.tipo === 'destino' ? 'DESTINO' : 'FORMATO';
+    return `
+    <div class="p-3 rounded-xl border border-cohab-border bg-cohab-bg/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs" data-key="${i.tipo}:${escapeHTML(i.ref)}">
+      <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+        <span class="px-2 py-0.5 rounded-md bg-surface border border-cohab-border font-extrabold text-[10px] text-cohab-terracotta shrink-0 inline-flex items-center gap-1"><i class="fa-solid ${i.tipo === 'destino' ? 'fa-tag' : 'fa-shapes'} text-[9px]"></i>${rot}</span>
+        <span class="min-w-0">
+          <span class="text-cohab-graphiteDark font-bold break-words">${escapeHTML(i.nome)}</span>
+          ${i.tipo === 'formato' ? `<span class="sugcat-canal" style="--canal:${c.cor}"><i class="${c.icone}" aria-hidden="true"></i>${escapeHTML(c.nome)}</span>` : ''}
+        </span>
+      </div>
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="text-[11px] text-cohab-medium"><strong class="text-cohab-graphite">${escapeHTML(nomeDe(i.por))}</strong> &bull; ${formatDateTimeBR(i.em)}</span>
+        ${can.admin() ? `<button type="button" class="sugcat-del" onclick="excluirSugCat('${i.tipo}', '${escapeHTML(i.ref)}')" aria-label="Excluir sugestão ${escapeHTML(i.nome)}" data-tip="Excluir sugestão"><i class="fa-regular fa-trash-can"></i></button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+function excluirSugCat(tipo, ref) {
+  const i = (sugCatItens || []).find(x => x.tipo === tipo && x.ref === ref);
+  if (!i) return;
+  const onde = tipo === 'formato' ? ` (formato de ${CanaisCohab.info(i.canal).nome})` : '';
+  openConfirmModal('Excluir sugestão', `“${i.nome}”${onde} deixa de aparecer no preenchimento automático. As demandas já cadastradas não mudam.`, async () => {
+    const res = await dbRun(sb.rpc('sugestao_excluir', { p_tipo: tipo, p_ref: ref }), 'Sugestão excluída.');
+    if (!res.ok) return;
+    sugCatItens = sugCatItens.filter(x => x !== i);
+    renderSugCat();
+    loadSugCat();
+    loadAll();
+  }, 'Excluir');
 }
 async function loadTrash() {
   const { data, error } = await sb.rpc('pautas_lixeira');
@@ -1938,9 +2005,13 @@ function renderLogs() {
   document.querySelectorAll('[data-log-view]').forEach(b => { const on = b.dataset.logView === logView; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
   $('logsContainer').classList.toggle('hidden', logView !== 'historico');
   $('trashContainer').classList.toggle('hidden', logView !== 'lixeira');
+  $('sugCatContainer').classList.toggle('hidden', logView !== 'sugestoes');
+  $('sugCatFiltro').classList.toggle('hidden', logView !== 'sugestoes');
   $('logFilterAction').classList.toggle('hidden', logView !== 'historico');
   $('manualLogForm')?.classList.toggle('lixeira-hidden', logView !== 'historico');
+  $('logViewInfo').textContent = LOG_VIEW_INFO[logView];
   if (logView === 'lixeira') { renderTrash(); return; }
+  if (logView === 'sugestoes') { renderSugCat(); return; }
   if (trashItems === null) loadTrash();
   const container = $('logsContainer');
   const filter = $('logFilterAction').value;
@@ -2076,7 +2147,7 @@ function campoNovo(container, { placeholder, rotulo, max, salvar, sugestoes = ()
   setTimeout(() => input.focus(), 0);
 }
 // Guarda o nome no histórico de sugestões (sem bloquear a demanda se já existir ou falhar)
-const guardarSugestao = (tabela, linha) => sb.from(tabela).insert(linha).then(() => {}, () => {});
+const guardarSugestao = (args) => sb.rpc('sugestao_registrar', args).then(() => { sugCatItens = null; }, () => {});
 function abrirNovoDestino() {
   const box = document.querySelector('[data-canal-add]');
   if (!box || !can.edit()) return;
@@ -2087,7 +2158,7 @@ function abrirNovoDestino() {
       const ja = CanaisCohab.acharDestino(nome);
       const id = ja ? ja.id : CanaisCohab.novoId(nome);
       if (id.length < 3) { showToast('Use letras ou números no nome do destino.', 'error'); return false; }
-      if (!ja) { CanaisCohab.lembrarDestino(id, nome); guardarSugestao('canais_personalizados', { id, nome }); }
+      if (!ja) { CanaisCohab.lembrarDestino(id, nome); guardarSugestao({ p_tipo: 'destino', p_nome: nome, p_id: id }); }
       const sel = getModalCanais(), fm = getModalFormatos();
       renderCanaisChoices([...new Set([...sel, id])]);
       renderFormatosChoices(fm);
@@ -2108,7 +2179,7 @@ function abrirNovoFormato(canal) {
       const fixo = CanaisCohab.formatosDe(canal).find(f => CanaisCohab.mesmoNome(f, digitado));
       const nome = fixo || CanaisCohab.sugestoesFormato(canal).find(f => CanaisCohab.mesmoNome(f, digitado)) || digitado;
       if (!(fm[canal] || []).some(f => CanaisCohab.mesmoNome(f, nome))) fm[canal] = [...(fm[canal] || []), nome];
-      if (!fixo) { CanaisCohab.lembrarFormato(canal, nome); guardarSugestao('formatos_personalizados', { canal, nome }); }
+      if (!fixo) { CanaisCohab.lembrarFormato(canal, nome); guardarSugestao({ p_tipo: 'formato', p_nome: nome, p_canal: canal }); }
       renderFormatosChoices(fm);
       window.Motion?.pop([...document.querySelectorAll(`#pautaFormatosBox input[data-fmt-canal="${CSS.escape(canal)}"]`)].find(i => i.value === nome)?.nextElementSibling);
       return true;
