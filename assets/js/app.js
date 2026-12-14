@@ -1999,32 +1999,60 @@ function updateModalPriority() {
 }
 function setModalPriority() { updateModalPriority(); } // compatibilidade com o módulo de respostas
 
-// Canais de destino no formulário
+// Canais de destino no formulário: grade fixa (11 destinos + "+"). Um destino criado
+// pelo "+" vale só para esta demanda e tem "x" para tirar; o nome fica como sugestão.
 function renderCanaisChoices(selecionados = []) {
   const group = $('pautaCanaisGroup');
   if (!group) return;
   const sel = new Set(selecionados);
-  const extras = selecionados.filter(id => !CanaisCohab.LISTA.some(c => c.id === id));
-  group.innerHTML = [...CanaisCohab.LISTA, ...extras.map(id => CanaisCohab.info(id))].map(c => `
-    <label class="canal-chip" style="--canal:${c.cor}">
-      <input type="checkbox" name="pautaCanal" value="${escapeHTML(c.id)}" class="sr-only peer" ${sel.has(c.id) ? 'checked' : ''} />
+  const extras = selecionados.filter(id => !CanaisCohab.ehFixo(id)).map(id => CanaisCohab.info(id));
+  const chip = (c, extra) => `
+    <label class="canal-chip${extra ? ' canal-chip-extra' : ''}" style="--canal:${c.cor}">
+      <input type="checkbox" name="pautaCanal" value="${escapeHTML(c.id)}" class="sr-only peer" ${sel.has(c.id) || extra ? 'checked' : ''} ${extra ? 'data-extra="1" onclick="return false"' : ''} />
       <span class="canal-chip-box"><i class="${c.icone}" aria-hidden="true"></i><span>${escapeHTML(c.nome)}</span></span>
-    </label>`).join('') + (can.edit() ? `
+      ${extra ? `<button type="button" class="chip-x" onclick="removerDestinoExtra(event, '${escapeHTML(c.id)}')" aria-label="Remover ${escapeHTML(c.nome)} desta demanda" data-tip="Remover"><i class="fa-solid fa-xmark"></i></button>` : ''}
+    </label>`;
+  group.innerHTML = CanaisCohab.LISTA.map(c => chip(c, false)).join('') + extras.map(c => chip(c, true)).join('') + (can.edit() ? `
     <div class="canal-add" data-canal-add>
-      <button type="button" class="canal-add-btn" onclick="abrirNovoDestino()" aria-label="Cadastrar novo destino" data-tip="Cadastrar novo destino"><i class="fa-solid fa-plus"></i></button>
+      <button type="button" class="canal-add-btn" onclick="abrirNovoDestino()" aria-label="Adicionar outro destino" data-tip="Outro destino"><i class="fa-solid fa-plus"></i></button>
     </div>` : '');
 }
+function removerDestinoExtra(e, id) {
+  e.preventDefault(); e.stopPropagation();
+  const fm = getModalFormatos(); delete fm[id];
+  renderCanaisChoices(getModalCanais().filter(c => c !== id));
+  renderFormatosChoices(fm);
+}
+function removerFormatoExtra(e, btn) {
+  e.preventDefault(); e.stopPropagation();
+  const { canal, nome } = btn.dataset;
+  const fm = getModalFormatos();
+  fm[canal] = (fm[canal] || []).filter(f => f !== nome);
+  renderFormatosChoices(fm);
+}
 
-// Cadastro de destino e de formato novos (ficam salvos para as próximas demandas)
-function campoNovo(container, { placeholder, rotulo, max, salvar, classe = '' }) {
+// Campo para digitar um destino ou formato novo. Sugere nomes já usados: o resto do nome
+// aparece selecionado e o Tab (ou →) completa.
+function campoNovo(container, { placeholder, rotulo, max, salvar, sugestoes = () => [], classe = '' }) {
   // (div, não form: fica dentro do formulário da pauta e o Enter não pode salvar a pauta)
   container.innerHTML = `
     <div class="novo-item ${classe}">
-      <input type="text" maxlength="${max}" placeholder="${placeholder}" aria-label="${rotulo}" class="novo-item-input" enterkeyhint="done" />
-      <button type="button" class="novo-item-ok" aria-label="Salvar"><i class="fa-solid fa-check"></i></button>
+      <input type="text" maxlength="${max}" placeholder="${placeholder}" aria-label="${rotulo}" class="novo-item-input" enterkeyhint="done" autocomplete="off" spellcheck="false" />
+      <button type="button" class="novo-item-ok" aria-label="Adicionar"><i class="fa-solid fa-check"></i></button>
       <button type="button" class="novo-item-x" aria-label="Cancelar"><i class="fa-solid fa-xmark"></i></button>
     </div>`;
   const form = container.querySelector('.novo-item'), input = form.querySelector('input');
+  const lista = sugestoes();
+  const sem = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  input.addEventListener('input', (e) => {
+    if (e.inputType && !e.inputType.startsWith('insert')) return; // apagando: não completa
+    const digitado = input.value;
+    if (!digitado.trim() || input.selectionStart !== digitado.length) return;
+    const achou = lista.find(n => n.length > digitado.length && sem(n.slice(0, digitado.length)) === sem(digitado));
+    if (!achou) return;
+    input.value = achou;
+    input.setSelectionRange(digitado.length, input.value.length);
+  });
   let ocupado = false;
   const enviar = async (e) => {
     e?.preventDefault(); e?.stopPropagation();
@@ -2039,29 +2067,32 @@ function campoNovo(container, { placeholder, rotulo, max, salvar, classe = '' })
   form.querySelector('.novo-item-ok').addEventListener('click', enviar);
   form.querySelector('.novo-item-x').addEventListener('click', (e) => { e.stopPropagation(); renderCanaisChoices(getModalCanais()); renderFormatosChoices(getModalFormatos()); });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') enviar(e);
+    const completando = input.selectionEnd > input.selectionStart && input.selectionEnd === input.value.length;
+    if ((e.key === 'Tab' && !e.shiftKey || e.key === 'ArrowRight') && completando) {
+      e.preventDefault(); input.setSelectionRange(input.value.length, input.value.length);
+    } else if (e.key === 'Enter') enviar(e);
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); form.querySelector('.novo-item-x').click(); }
   });
   setTimeout(() => input.focus(), 0);
 }
+// Guarda o nome no histórico de sugestões (sem bloquear a demanda se já existir ou falhar)
+const guardarSugestao = (tabela, linha) => sb.from(tabela).insert(linha).then(() => {}, () => {});
 function abrirNovoDestino() {
   const box = document.querySelector('[data-canal-add]');
   if (!box || !can.edit()) return;
   campoNovo(box, {
-    placeholder: 'Nome do destino', rotulo: 'Nome do novo destino', max: 40, classe: 'novo-destino',
+    placeholder: 'Nome do destino', rotulo: 'Nome do outro destino', max: 40, classe: 'novo-destino',
+    sugestoes: () => CanaisCohab.sugestoesDestino(),
     salvar: async (nome) => {
-      if (CanaisCohab.existeDestino(nome)) { showToast('Esse destino já existe na lista.', 'error'); return false; }
-      const id = CanaisCohab.novoId(nome);
+      const ja = CanaisCohab.acharDestino(nome);
+      const id = ja ? ja.id : CanaisCohab.novoId(nome);
       if (id.length < 3) { showToast('Use letras ou números no nome do destino.', 'error'); return false; }
-      const { error } = await sb.from('canais_personalizados').insert({ id, nome });
-      if (error) { showToast(error.code === '23505' ? 'Esse destino já existe na lista.' : translateError(error), 'error'); return false; }
+      if (!ja) { CanaisCohab.lembrarDestino(id, nome); guardarSugestao('canais_personalizados', { id, nome }); }
       const sel = getModalCanais(), fm = getModalFormatos();
-      await recarregarPersonalizados(null, { id, nome });
-      renderCanaisChoices([...sel, id]);
+      renderCanaisChoices([...new Set([...sel, id])]);
       renderFormatosChoices(fm);
       window.Motion?.pop(document.querySelector(`input[name="pautaCanal"][value="${CSS.escape(id)}"]`)?.nextElementSibling);
-      showToast(`Destino "${nome}" cadastrado. Agora escolha os formatos dele.`, 'success');
-      setTimeout(() => document.querySelector(`[data-fmt-add="${id}"] button`)?.focus(), 50);
+      if (!CanaisCohab.ehFixo(id)) setTimeout(() => abrirNovoFormato(id), 30);
       return true;
     }
   });
@@ -2070,31 +2101,19 @@ function abrirNovoFormato(canal) {
   const box = document.querySelector(`[data-fmt-add="${CSS.escape(canal)}"]`);
   if (!box || !can.edit()) return;
   campoNovo(box, {
-    placeholder: 'Novo formato', rotulo: `Novo formato para ${CanaisCohab.info(canal).nome}`, max: 40, classe: 'novo-formato',
-    salvar: async (nome) => {
-      if (CanaisCohab.existeFormato(canal, nome)) { showToast('Esse formato já existe para este destino.', 'error'); return false; }
-      const { error } = await sb.from('formatos_personalizados').insert({ canal, nome });
-      if (error) { showToast(error.code === '23505' ? 'Esse formato já existe para este destino.' : translateError(error), 'error'); return false; }
+    placeholder: 'Formato', rotulo: `Outro formato para ${CanaisCohab.info(canal).nome}`, max: 40, classe: 'novo-formato',
+    sugestoes: () => CanaisCohab.sugestoesFormato(canal),
+    salvar: async (digitado) => {
       const fm = getModalFormatos();
-      fm[canal] = [...(fm[canal] || []), nome];
-      await recarregarPersonalizados({ canal, nome });
+      const fixo = CanaisCohab.formatosDe(canal).find(f => CanaisCohab.mesmoNome(f, digitado));
+      const nome = fixo || CanaisCohab.sugestoesFormato(canal).find(f => CanaisCohab.mesmoNome(f, digitado)) || digitado;
+      if (!(fm[canal] || []).some(f => CanaisCohab.mesmoNome(f, nome))) fm[canal] = [...(fm[canal] || []), nome];
+      if (!fixo) { CanaisCohab.lembrarFormato(canal, nome); guardarSugestao('formatos_personalizados', { canal, nome }); }
       renderFormatosChoices(fm);
       window.Motion?.pop([...document.querySelectorAll(`#pautaFormatosBox input[data-fmt-canal="${CSS.escape(canal)}"]`)].find(i => i.value === nome)?.nextElementSibling);
-      showToast(`Formato "${nome}" cadastrado para ${CanaisCohab.info(canal).nome}.`, 'success');
       return true;
     }
   });
-}
-async function recarregarPersonalizados(extraFormato, extraCanal) {
-  const [c, f] = await Promise.all([
-    sb.from('canais_personalizados').select('id, nome').order('created_at', { ascending: true }),
-    sb.from('formatos_personalizados').select('canal, nome').order('created_at', { ascending: true })
-  ]);
-  const formatos = f.error ? [] : [...(f.data || [])];
-  if (extraFormato && !formatos.some(x => x.canal === extraFormato.canal && x.nome === extraFormato.nome)) formatos.push(extraFormato);
-  const canais = c.error ? [] : [...(c.data || [])];
-  if (extraCanal && !canais.some(x => x.id === extraCanal.id)) canais.push(extraCanal);
-  CanaisCohab.definirPersonalizados(canais, formatos);
 }
 const getModalCanais = () => [...document.querySelectorAll('input[name="pautaCanal"]:checked')].map(i => i.value);
 
@@ -2119,17 +2138,18 @@ function renderFormatosChoices(mapa) {
   box.innerHTML = canais.map(id => {
     const c = CanaisCohab.info(id);
     const marcados = new Set(atual[id] || []);
-    const opcoes = [...new Set([...CanaisCohab.formatosDe(id), ...marcados])];
+    const fixos = CanaisCohab.formatosDe(id);
+    const opcoes = [...new Set([...fixos, ...marcados])];
     return `
       <div class="fmt-row" style="--canal:${c.cor}">
         <span class="fmt-row-canal"><i class="${c.icone}" aria-hidden="true"></i>${escapeHTML(c.nome)}</span>
         <div class="fmt-chips" role="group" aria-label="Formatos para ${escapeHTML(c.nome)}">
           ${opcoes.map(f => `
-            <label class="fmt-chip">
+            <label class="fmt-chip${fixos.includes(f) ? '' : ' fmt-chip-extra'}">
               <input type="checkbox" class="sr-only peer" data-fmt-canal="${escapeHTML(id)}" value="${escapeHTML(f)}" ${marcados.has(f) ? 'checked' : ''} />
-              <span>${escapeHTML(f)}</span>
+              <span>${escapeHTML(f)}${fixos.includes(f) ? '' : `<button type="button" class="chip-x" data-canal="${escapeHTML(id)}" data-nome="${escapeHTML(f)}" onclick="removerFormatoExtra(event, this)" aria-label="Remover ${escapeHTML(f)}" data-tip="Remover"><i class="fa-solid fa-xmark"></i></button>`}</span>
             </label>`).join('')}
-          ${can.edit() ? `<span class="fmt-add" data-fmt-add="${escapeHTML(id)}"><button type="button" class="fmt-add-btn" onclick="abrirNovoFormato('${escapeHTML(id)}')" aria-label="Cadastrar novo formato para ${escapeHTML(c.nome)}" data-tip="Novo formato"><i class="fa-solid fa-plus"></i></button></span>` : ''}
+          ${can.edit() ? `<span class="fmt-add" data-fmt-add="${escapeHTML(id)}"><button type="button" class="fmt-add-btn" onclick="abrirNovoFormato('${escapeHTML(id)}')" aria-label="Adicionar outro formato para ${escapeHTML(c.nome)}" data-tip="Outro formato"><i class="fa-solid fa-plus"></i></button></span>` : ''}
         </div>
       </div>`;
   }).join('');

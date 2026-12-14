@@ -44,29 +44,45 @@
   /** Ordena e limpa uma lista de ids na ordem do catálogo. */
   function normalizar(lista) {
     const set = new Set((lista || []).filter(Boolean));
-    return [...LISTA.filter((c) => set.has(c.id)).map((c) => c.id), ...[...set].filter((id) => !MAPA[id])];
+    const fixos = LISTA.map((c) => c.id);
+    return [...fixos.filter((id) => set.has(id)), ...[...set].filter((id) => !fixos.includes(id))];
   }
   const nomes = (lista) => normalizar(lista).map((id) => info(id).nome);
 
-  /** Formatos disponíveis para um destino. */
-  const formatosDe = (id) => [...new Set([...info(id).formatos, ...(FORMATOS_EXTRA[id] || [])])];
-  /** Recebe do banco os destinos [{id, nome}] e formatos [{canal, nome}] criados pela equipe. */
+  /** Formatos fixos de um destino (os criados numa demanda ficam só nela). */
+  const formatosDe = (id) => [...info(id).formatos];
+  // Nomes já usados antes: servem só de sugestão ao digitar (não viram opção fixa da grade).
+  const HIST_DESTINOS = [];
+  /** Recebe do banco o histórico de destinos [{id, nome}] e formatos [{canal, nome}] já usados. */
   function definirPersonalizados(canais, formatos) {
-    LISTA.splice(BASE).forEach((c) => { delete MAPA[c.id]; });
+    LISTA.splice(BASE);
+    Object.keys(MAPA).forEach((k) => { if (MAPA[k].personalizado) delete MAPA[k]; });
+    HIST_DESTINOS.length = 0;
     (canais || []).forEach((c) => {
       if (!c?.id || MAPA[c.id]) return;
       const item = { id: c.id, nome: c.nome, icone: ICONE_PERSONALIZADO, cor: COR_PERSONALIZADA, formatos: [], personalizado: true };
-      LISTA.push(item); MAPA[c.id] = item;
+      MAPA[c.id] = item; HIST_DESTINOS.push(item);
     });
     Object.keys(FORMATOS_EXTRA).forEach((k) => delete FORMATOS_EXTRA[k]);
     (formatos || []).forEach((f) => { if (f?.canal && f?.nome) (FORMATOS_EXTRA[f.canal] ||= []).push(f.nome); });
   }
   /** Identificador estável para um destino novo ("Rádio Itatiaia" → "c-radio-itatiaia"). */
   const novoId = (nome) => 'c-' + String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '');
-  /** Já existe destino com esse nome (sem diferenciar maiúsculas e acentos)? */
   const chave = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-  const existeDestino = (nome) => LISTA.some((c) => chave(c.nome) === chave(nome) || c.id === novoId(nome));
-  const existeFormato = (canal, nome) => formatosDe(canal).some((f) => chave(f) === chave(nome));
+  const ehFixo = (id) => LISTA.some((c) => c.id === id);
+  /** Destino fixo ou já usado com esse nome (sem diferenciar maiúsculas e acentos), ou null. */
+  const acharDestino = (nome) => [...LISTA, ...HIST_DESTINOS].find((c) => chave(c.nome) === chave(nome) || c.id === novoId(nome)) || null;
+  /** Registra (em memória) um destino novo criado agora. */
+  function lembrarDestino(id, nome) {
+    if (MAPA[id]) return MAPA[id];
+    const item = { id, nome, icone: ICONE_PERSONALIZADO, cor: COR_PERSONALIZADA, formatos: [], personalizado: true };
+    MAPA[id] = item; HIST_DESTINOS.push(item); return item;
+  }
+  const lembrarFormato = (canal, nome) => { const l = (FORMATOS_EXTRA[canal] ||= []); if (!l.some((f) => chave(f) === chave(nome))) l.push(nome); };
+  /** Sugestões ao digitar: destinos já usados; formatos já usados (primeiro os do mesmo destino). */
+  const sugestoesDestino = () => HIST_DESTINOS.map((c) => c.nome);
+  const sugestoesFormato = (canal) => [...new Set([...(FORMATOS_EXTRA[canal] || []), ...Object.values(FORMATOS_EXTRA).flat(), ...LISTA.flatMap((c) => c.formatos)])];
+  const mesmoNome = (a, b) => chave(a) === chave(b);
   /** Limpa o mapa { canal: [formatos] } deixando só canais escolhidos e formatos sem repetição. */
   function limparFormatos(mapa, canais) {
     const out = {};
@@ -82,5 +98,5 @@
   const detalheFormatos = (mapa, canais) => Object.entries(limparFormatos(mapa, canais || Object.keys(mapa || {})))
     .map(([id, l]) => `${info(id).nome}: ${l.join(', ')}`).join(' · ');
 
-  root.CanaisCohab = { LISTA, info, icone, selo, normalizar, nomes, formatosDe, limparFormatos, resumoFormatos, detalheFormatos, definirPersonalizados, novoId, existeDestino, existeFormato };
+  root.CanaisCohab = { LISTA, info, icone, selo, normalizar, nomes, formatosDe, limparFormatos, resumoFormatos, detalheFormatos, definirPersonalizados, novoId, ehFixo, acharDestino, lembrarDestino, lembrarFormato, sugestoesDestino, sugestoesFormato, mesmoNome };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
