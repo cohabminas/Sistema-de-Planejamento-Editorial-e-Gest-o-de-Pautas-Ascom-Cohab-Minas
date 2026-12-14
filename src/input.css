@@ -475,3 +475,74 @@ button.notif-item:hover { background: rgb(var(--c-bg)); }
 .notif-item strong { display: block; font-weight: 800; color: rgb(var(--c-graphiteDark, var(--c-graphite))); }
 .notif-sep { margin: .35rem .7rem; font-size: .65rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--c-medium)); }
 @media (max-width: 640px) { .notif-panel { position: fixed; left: .75rem; right: .75rem; top: 4.5rem; width: auto; max-height: calc(100vh - 6rem); } }
+
+/* ================================================================== v3.2 */
+/* canais de destino */
+.canal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .4rem; }
+.canal-chip { cursor: pointer; min-width: 0; }
+.canal-chip-box { display: flex; align-items: center; gap: .45rem; height: 2.25rem; padding: 0 .6rem; border-radius: .7rem; border: 1px solid rgb(var(--c-border)); background: rgb(var(--c-surface)); font-size: .75rem; font-weight: 700; color: rgb(var(--c-graphite)); transition: border-color .12s, background-color .12s, box-shadow .12s; }
+.canal-chip-box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canal-chip-box i { color: var(--canal); width: 1rem; text-align: center; flex-shrink: 0; }
+.canal-chip:hover .canal-chip-box { background: rgb(var(--c-bg)); }
+.canal-chip input:checked + .canal-chip-box { border-color: var(--canal); box-shadow: inset 0 0 0 1.5px var(--canal); background: color-mix(in srgb, var(--canal) 9%, rgb(var(--c-surface))); }
+.canal-chip input:focus-visible + .canal-chip-box { outline: 2px solid #B84231; outline-offset: 2px; }
+fieldset:disabled .canal-chip { cursor: default; }
+.canal-ico { color: var(--canal); font-size: .72rem; }
+.dark .canal-ico[style*="#111111"], .dark .canal-chip-box i[class*="tiktok"], .dark .canal-chip-box i[class*="x-twitter"] { color: #E5E5E5; }
+.canal-selo { display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .4rem; border-radius: .4rem; border: 1px solid rgb(var(--c-border)); font-size: .65rem; font-weight: 700; color: rgb(var(--c-graphite)); }
+.canal-selo i { color: var(--canal); }
+
+/* prioridade automática */
+.prio-auto { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+
+/* grade do mês (computador): semanas da mesma altura */
+.cal-grid-desk { --cal-card-h: 46px; --cal-visible: 2; grid-auto-rows: 1fr; }
+.cal-cell { display: flex; flex-direction: column; min-width: 0; height: calc(22px + 20px + (var(--cal-card-h) + 4px) * var(--cal-visible) + 26px + 16px); min-height: 0 !important; overflow: hidden; cursor: default; }
+.cal-cell.is-selected { box-shadow: inset 0 0 0 2px #B84231; }
+.cal-cell-head { display: flex; align-items: center; justify-content: space-between; gap: .25rem; height: 22px; flex-shrink: 0; }
+.cal-hol-slot { height: 20px; flex-shrink: 0; min-width: 0; }
+.hol-badge { display: flex; align-items: center; gap: .25rem; height: 18px; padding: 0 .35rem; border-radius: .3rem; font-size: 9px; font-weight: 700; min-width: 0; overflow: hidden; }
+.hol-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hol-feriado { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
+.hol-facultativo { background: rgb(var(--c-bg)); border: 1px dashed #94A3B8; color: #475569; }
+.dark .hol-feriado { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .35); color: #FCD34D; }
+.dark .hol-facultativo { color: #CBD5E1; border-color: #64748B; }
+.hol-badge-lg { height: auto; padding: .25rem .5rem; font-size: 11px; }
+.cal-stack { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; }
+.cal-card { height: var(--cal-card-h); flex-shrink: 0; padding: 4px 5px 4px 6px; display: flex; flex-direction: column; justify-content: space-between; }
+.cal-card-title { font-size: 10.5px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1280px) { .cal-card-title { font-size: 11px; } }
+.cal-card-foot { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cal-card-status { flex: 1 1 auto; min-width: 2.75rem; max-width: 6.5rem; }
+.cal-card-canais { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+@media (max-width: 1100px) { .cal-card-canais { display: none; } }
+.cal-summary { height: 26px; flex-shrink: 0; margin-top: 4px; display: flex; align-items: center; gap: 4px; padding: 0 3px 0 6px; border-radius: .45rem; background: rgb(var(--c-bg)); border: 1px solid rgb(var(--c-border)); }
+.cal-summary.is-empty { background: transparent; border-color: transparent; }
+.cal-dots { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-content: center; gap: 2px; height: 20px; overflow: hidden; }
+.cal-dot { width: 7px; height: 7px; border-radius: 9999px; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+.cal-dots.is-many .cal-dot { width: 4px; height: 4px; }
+.cal-more { flex-shrink: 0; height: 20px; padding: 0 .35rem; display: inline-flex; align-items: center; gap: .25rem; border-radius: .35rem; font-size: 9.5px; font-weight: 800; color: rgb(var(--c-graphite)); }
+.cal-more:hover, .cal-more:focus-visible { background: rgb(var(--c-surface)); outline: none; box-shadow: 0 0 0 1px rgb(var(--c-border)); }
+.cal-more i { font-size: 8px; color: #B84231; }
+#calendarDayPanel:not(:empty) { border-top: 1px solid rgb(var(--c-border)); }
+.day-panel-hint { padding: .7rem .9rem; font-size: 11px; color: rgb(var(--c-medium)); }
+.day-panel-sel { display: block; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #B84231; }
+.day-panel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
+@media (max-width: 767px) { .day-panel-list { grid-template-columns: 1fr; } }
+
+/* grade do celular */
+.mini-dots { flex-wrap: wrap; justify-content: center; height: auto; max-height: 15px; max-width: 34px; overflow: hidden; }
+.mini-dots.is-many .mini-dot { width: 4px; height: 4px; }
+.mini-hol { position: absolute; top: 3px; right: 4px; width: 5px; height: 5px; border-radius: 9999px; }
+.mini-hol-feriado { background: #D97706; }
+.mini-hol-facultativo { box-shadow: inset 0 0 0 1.5px #64748B; }
+.hol-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.hol-key-feriado { background: #FFFBEB; border: 1px solid #F59E0B; }
+.hol-key-facultativo { border: 1px dashed #64748B; }
+
+/* histórico x lixeira */
+.log-switch { display: inline-flex; padding: 3px; border-radius: .8rem; background: rgb(var(--c-bg)); border: 1px solid rgb(var(--c-border)); gap: 2px; }
+.log-switch button { display: inline-flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .8rem; border-radius: .6rem; font-size: .75rem; font-weight: 700; color: rgb(var(--c-medium)); }
+.log-switch button.active { background: rgb(var(--c-surface)); color: rgb(var(--c-graphite)); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.lixeira-hidden { display: none !important; }
+.menu-label { padding: .35rem .875rem .2rem; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--c-medium)); }
