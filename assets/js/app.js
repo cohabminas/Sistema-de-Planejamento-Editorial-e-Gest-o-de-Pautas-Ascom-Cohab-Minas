@@ -905,8 +905,28 @@ function toggleCustomDropdown(menuId, event) {
   if (!target) return;
   const wasHidden = target.classList.contains('hidden');
   closeAllDropdowns();
-  if (wasHidden) target.classList.remove('hidden');
+  if (!wasHidden) return;
+  target.classList.remove('hidden');
+  // Menu de status dos cartões: fica por cima de tudo (não é cortado pela caixa do dia)
+  if (menuId.startsWith('statusMenu-')) {
+    const btn = target.closest('[data-dropdown-root]')?.querySelector('button');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const w = Math.max(r.width, 128);
+    const h = target.offsetHeight;
+    const abaixo = window.innerHeight - r.bottom - 8 >= h || r.top < h + 8;
+    Object.assign(target.style, {
+      position: 'fixed', zIndex: '70', width: `${w}px`, marginTop: '0', marginBottom: '0',
+      left: `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`,
+      top: abaixo ? `${r.bottom + 4}px` : `${r.top - h - 4}px`, bottom: 'auto'
+    });
+  }
 }
+// menus de status abertos fecham ao rolar a página (não ficam soltos na tela)
+window.addEventListener('scroll', (e) => {
+  if (e.target instanceof Element && e.target.closest('[data-dropdown-menu]')) return;
+  document.querySelectorAll('[id^="statusMenu-"]:not(.hidden)').forEach(m => m.classList.add('hidden'));
+}, true);
 
 function applyFilters() {
   const q = ($('searchInput').value || '').trim();
