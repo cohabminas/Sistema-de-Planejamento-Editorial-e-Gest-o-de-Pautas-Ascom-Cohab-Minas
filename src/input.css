@@ -754,3 +754,9 @@ fieldset:disabled .canal-add, fieldset:disabled .fmt-add { display: none; }
 .fmt-chip-extra input:checked + span .chip-x:hover { background: rgb(255 255 255 / .2); color: #FFFFFF; }
 .novo-item-input::selection { background: rgb(184 66 49 / .16); color: rgb(var(--c-medium)); }
 fieldset:disabled .chip-x { display: none; }
+
+/* v3.3.3 · campo de formato novo na cor do destino */
+.novo-item.novo-formato { border-color: var(--canal, #B84231); box-shadow: 0 0 0 3px color-mix(in srgb, var(--canal, #B84231) 14%, transparent); }
+.novo-item.novo-formato .novo-item-ok { background: var(--canal, #B84231); }
+.novo-item.novo-formato .novo-item-input::selection { background: color-mix(in srgb, var(--canal, #B84231) 18%, transparent); }
+.fmt-add-btn:focus-visible { outline-color: var(--canal, #B84231); }
