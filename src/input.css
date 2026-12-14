@@ -496,8 +496,28 @@ fieldset:disabled .canal-chip { cursor: default; }
 .prio-auto { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
 
 /* grade do mês (computador): semanas da mesma altura */
-.cal-grid-desk { --cal-card-h: 46px; --cal-visible: 2; grid-auto-rows: 1fr; }
-.cal-cell { display: flex; flex-direction: column; min-width: 0; height: calc(22px + 20px + (var(--cal-card-h) + 4px) * var(--cal-visible) + 26px + 16px); min-height: 0 !important; overflow: hidden; cursor: default; }
+.cal-grid-desk { --cal-first-h: 108px; grid-auto-rows: auto; }
+@media (min-width: 1280px) { .cal-grid-desk { --cal-first-h: 118px; } }
+.cal-cell { display: flex; flex-direction: column; min-width: 0; height: calc(22px + 20px + var(--cal-first-h) + 30px + 16px); min-height: 0 !important; overflow: hidden; cursor: default; }
+.cal-cell.is-expanded { height: auto; min-height: calc(22px + 20px + var(--cal-first-h) + 30px + 16px) !important; overflow: visible; }
+.cal-cell.is-expanded .cal-stack { overflow: visible; }
+.cal-full-card { flex-shrink: 0; max-height: var(--cal-first-h); overflow: hidden; }
+.cal-cell.is-expanded .cal-full-card { max-height: none; }
+.cal-full-status { flex: 1 1 auto; min-width: 3.25rem; max-width: 7.5rem; }
+.cal-count { flex-shrink: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9999px; background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-border)); font-size: 9.5px; font-weight: 800; line-height: 14px; text-align: center; color: rgb(var(--c-graphite)); }
+.cal-cell.is-expanded .cal-summary { margin-top: auto; }
+.day-wide-card { display: block; }
+.day-wide-grid { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.day-wide-side { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; flex-shrink: 0; min-width: 7.5rem; }
+@media (max-width: 640px) { .day-wide-grid { flex-direction: column; } .day-wide-side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; } }
+.cat-box { border-radius: 1rem; border: 1.5px solid rgba(184, 66, 49, .28); background: linear-gradient(180deg, rgba(184, 66, 49, .06), rgb(var(--c-surface)) 70%); padding: .9rem 1rem 1rem; }
+.cat-box-head { display: flex; align-items: center; gap: .6rem; }
+.cat-box-head h4 { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--c-graphite)); }
+.cat-box-head p { font-size: 11px; color: rgb(var(--c-medium)); }
+.cat-box-ico { width: 2rem; height: 2rem; border-radius: .7rem; background: #B84231; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; flex-shrink: 0; }
+.prio-auto-opt { cursor: default; }
+.prio-auto-opt .prio-chip { cursor: default; }
+.prio-auto-opt input:not(:checked) ~ .prio-chip { opacity: .55; }
 .cal-cell.is-selected { box-shadow: inset 0 0 0 2px #B84231; }
 .cal-cell-head { display: flex; align-items: center; justify-content: space-between; gap: .25rem; height: 22px; flex-shrink: 0; }
 .cal-hol-slot { height: 20px; flex-shrink: 0; min-width: 0; }
@@ -527,7 +547,7 @@ fieldset:disabled .canal-chip { cursor: default; }
 #calendarDayPanel:not(:empty) { border-top: 1px solid rgb(var(--c-border)); }
 .day-panel-hint { padding: .7rem .9rem; font-size: 11px; color: rgb(var(--c-medium)); }
 .day-panel-sel { display: block; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #B84231; }
-.day-panel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
+.day-panel-list { display: flex; flex-direction: column; gap: .6rem; }
 @media (max-width: 767px) { .day-panel-list { grid-template-columns: 1fr; } }
 
 /* grade do celular */
