@@ -418,11 +418,13 @@
         </section>
         <div id="rsActionPanel"></div>
       </div>
-      ${admin && !locked ? `<div class="p-4 border-t border-cohab-border flex flex-wrap gap-2 justify-end shrink-0">
+      ${admin ? `<div class="p-4 border-t border-cohab-border flex flex-wrap gap-2 justify-end shrink-0">
+        <button type="button" class="rs-btn rs-btn-danger mr-auto" onclick="AscomInbox.remove('${x.id}', this)"><i class="fa-regular fa-trash-can"></i> Excluir</button>
+        ${locked ? '' : `
         ${x.status !== 'arquivada' ? `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','arquivada', this)"><i class="fa-solid fa-box-archive"></i> Arquivar</button>`
           : `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','nova', this)"><i class="fa-solid fa-box-open"></i> Desarquivar</button>`}
         <button type="button" class="rs-btn" onclick="AscomInbox.toSuggestion('${x.id}', this)"><i class="fa-regular fa-lightbulb"></i> Tornar sugestão</button>
-        <button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.convert('${x.id}')"><i class="fa-regular fa-calendar-plus"></i> Converter em pauta</button>
+        <button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.convert('${x.id}')"><i class="fa-regular fa-calendar-plus"></i> Converter em pauta</button>`}
       </div>` : ''}`;
     $('ascomModal').dataset.kind = 'resposta';
     M.current = x;
@@ -465,6 +467,18 @@
       status === 'arquivada' ? 'Resposta arquivada.' : status === 'nova' ? 'Resposta desarquivada.' : 'Marcada como em análise.');
     if (btn) setButtonLoading(btn, false);
     if (res.ok) { await loadRespostas(true); openResposta(id, true); }
+  }
+  function remove(id, btn) {
+    const x = M.current; if (!x) return;
+    const extra = x.status === 'convertida' ? ' A pauta criada a partir dela continua no calendário.' : x.status === 'sugestao' ? ' A sugestão criada a partir dela continua no Banco de ideias.' : '';
+    openConfirmModal('Excluir resposta', `A resposta "${x.titulo}", enviada por ${x.nome || 'não informado'}, sai da lista de Formulários para toda a equipe. A exclusão fica registrada no histórico.${extra}`, async () => {
+      if (btn) setButtonLoading(btn, true, 'Excluindo…');
+      const res = await dbRun(sb.rpc('pauta_recebida_excluir', { p_id: id }), 'Resposta excluída.');
+      if (btn) setButtonLoading(btn, false);
+      if (!res.ok) return;
+      closeM();
+      await loadRespostas(true);
+    }, 'Excluir');
   }
   function toSuggestion(id, btn) {
     const x = M.current; if (!x) return;
@@ -1311,7 +1325,7 @@
   window.AscomInbox = {
     setPane, renderShell, onReload, afterConvert, closeModal: closeM,
     refresh: () => { loadRespostas(); if (M.pane === 'envios') loadEnvios(); },
-    open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal, toSuggestion,
+    open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal, toSuggestion, remove,
     sub: (k) => { M.enviosSub = k; renderEnvios(); },
     toggleNotifs, notifGo,
     editCampanha, saveCampanha, activate, pause, cancel, duplicate, removeCampanha, sendNow, preview, sendTest, history, retry,

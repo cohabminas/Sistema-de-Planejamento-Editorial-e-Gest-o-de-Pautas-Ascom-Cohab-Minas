@@ -185,6 +185,7 @@ const AGENDA_MAX_MONTHS = 24;
 // Formato do calendário no celular ('lista' ou 'mes'), lembrado neste aparelho
 const CAL_VIEW_KEY = 'cohab-cal-view';
 let calView = (() => { try { return localStorage.getItem(CAL_VIEW_KEY) === 'mes' ? 'mes' : 'lista'; } catch (_) { return 'lista'; } })();
+let expandedWeekISO = null; // semana aberta com "Mostrar mais" (só quando a pessoa pede)
 let selectedDayISO = null; // dia escolhido na grade (celular e computador): a lista do dia aparece abaixo
 let searchCloseTimer = null;
 let reloadTimer = null;
@@ -1104,13 +1105,14 @@ function renderCalendar() {
   if (isAgenda) { renderAgenda(grid, tISO, editable); return; }
   if (isMiniMonth) { renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysInMonth); return; }
 
-  // Grade do computador: todas as semanas com a mesma altura. Cada dia tem espaço fixo
-  // para o feriado, um número limitado de cartões e uma caixa de resumo com uma bolinha por pauta.
-  const visible = window.matchMedia('(min-width: 1280px)').matches ? 3 : 2;
-  grid.style.setProperty('--cal-visible', visible);
+  // Grade do computador: todas as semanas com a mesma altura. Cada dia mostra a primeira
+  // pauta em caixa completa e uma linha de resumo (uma bolinha por pauta, na cor do status).
+  // A semana só cresce quando a pessoa pede "Mostrar mais".
   const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
   if (selectedDayISO && !selectedDayISO.startsWith(monthPrefix)) selectedDayISO = null;
   const frag = document.createDocumentFragment();
+  let rowKey = '';
+  let weekFound = false;
   for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
     const dayOffset = cellIdx - firstDayWeekday + 1;
     let cellYear = currentYear, cellMonth = currentMonth, cellDay = dayOffset, isCurrentMonth = true;
@@ -1123,6 +1125,9 @@ function renderCalendar() {
     }
 
     const isoDate = `${cellYear}-${String(cellMonth + 1).padStart(2, '0')}-${String(cellDay).padStart(2, '0')}`;
+    if (cellIdx % 7 === 0) rowKey = isoDate;
+    const rowExpanded = rowKey === expandedWeekISO;
+    if (rowExpanded) weekFound = true;
     const isToday = isoDate === tISO;
     const isPastDay = isoDate < tISO && isCurrentMonth;
     const hol = isCurrentMonth ? holidays[isoDate] : null;
@@ -1130,7 +1135,7 @@ function renderCalendar() {
     const isSel = isoDate === selectedDayISO;
 
     const cell = document.createElement('div');
-    cell.className = `calendar-cell cal-cell p-1.5 xl:p-2 ${isSel ? 'is-selected' : ''} ${
+    cell.className = `calendar-cell cal-cell p-1.5 xl:p-2 ${rowExpanded ? 'is-expanded' : ''} ${isSel ? 'is-selected' : ''} ${
       !isCurrentMonth ? 'bg-cohab-muted text-cohab-medium/60'
         : isPastDay ? 'bg-cohab-past'
           : isToday ? 'bg-cohab-terracottaLight/40 ring-1 ring-inset ring-cohab-terracotta/40'
@@ -1164,24 +1169,32 @@ function renderCalendar() {
 
     const stack = document.createElement('div');
     stack.className = 'cal-stack';
-    dayPautas.slice(0, visible).forEach(p => stack.appendChild(buildCalendarCard(p, isPastDay, editable, 'grid')));
+    (rowExpanded ? dayPautas : dayPautas.slice(0, 1)).forEach(p => stack.appendChild(buildCalendarCard(p, isPastDay, editable, 'cell')));
     cell.appendChild(stack);
 
     const sum = document.createElement('div');
     sum.className = `cal-summary${dayPautas.length ? '' : ' is-empty'}`;
     if (dayPautas.length) {
-      const extra = dayPautas.length - Math.min(visible, dayPautas.length);
+      const n = dayPautas.length;
       sum.innerHTML = `
-        <span class="cal-dots ${dayPautas.length > 14 ? 'is-many' : ''}" aria-hidden="true">${dayPautas.map(p => `<span class="cal-dot" style="background:${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotHex}"></span>`).join('')}</span>
-        <button type="button" class="cal-more" onclick="selectCalendarDay('${isoDate}')" aria-expanded="${isSel}" aria-label="${isSel ? 'Mostrar menos' : 'Mostrar mais'}: ${dayPautas.length} pauta(s) em ${formatDateBR(isoDate)}" data-tip="${isSel ? 'Mostrar menos' : `Mostrar todas (${dayPautas.length})`}">
-          <span>${extra > 0 ? `+${extra}` : dayPautas.length}</span><i class="fa-solid ${isSel ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
-        </button>`;
+        <span class="cal-count" data-tip="${n} demanda(s) neste dia">${n}</span>
+        <span class="cal-dots ${n > 12 ? 'is-many' : ''}" role="img" aria-label="${n} demanda(s): ${dayPautas.map(p => p.status).join(', ')}">${dayPautas.map(p => `<span class="cal-dot" style="background:${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotHex}" data-tip="${escapeHTML(p.status)}"></span>`).join('')}</span>
+        ${n > 1 ? `<button type="button" class="cal-more" onclick="toggleWeekExpand('${rowKey}')" aria-expanded="${rowExpanded}" aria-label="${rowExpanded ? 'Mostrar menos' : 'Mostrar mais'}: semana de ${formatDateBR(rowKey)}">
+          <span>${rowExpanded ? 'Mostrar menos' : 'Mostrar mais'}</span><i class="fa-solid ${rowExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
+        </button>` : ''}`;
     }
     cell.appendChild(sum);
     frag.appendChild(cell);
   }
   grid.appendChild(frag);
+  if (expandedWeekISO && !weekFound) expandedWeekISO = null;
   renderDayPanel(selectedDayISO, tISO, holidays, editable, true);
+}
+
+// "Mostrar mais / Mostrar menos": abre ou fecha só a semana pedida, com todas as pautas
+function toggleWeekExpand(weekISO) {
+  expandedWeekISO = expandedWeekISO === weekISO ? null : weekISO;
+  renderCalendar();
 }
 
 // Escolhe (ou recolhe) o dia: a lista completa aparece logo abaixo da grade, sem mexer nas linhas
@@ -1285,7 +1298,7 @@ function renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysIn
 
 function renderDayPanel(dISO, tISO, holidays, editable, desktop = false) {
   const panel = $('calendarDayPanel');
-  if (!dISO) { panel.innerHTML = desktop ? `<p class="day-panel-hint"><i class="fa-regular fa-hand-pointer mr-1"></i>Clique em um dia (ou na seta da caixa de resumo) para ver todas as pautas dele aqui.</p>` : ''; return; }
+  if (!dISO) { panel.innerHTML = desktop ? `<p class="day-panel-hint"><i class="fa-regular fa-hand-pointer mr-1"></i>Clique em um dia para ver aqui, uma abaixo da outra, todas as demandas dele com as informações completas.</p>` : ''; return; }
   const [y, m, d] = dISO.split('-').map(Number);
   const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(y, m - 1, d).getDay()];
   const items = state.pautas.filter(p => p.data === dISO && matchesSearchAndFilter(p)).sort(sortByPriority);
@@ -1294,15 +1307,15 @@ function renderDayPanel(dISO, tISO, holidays, editable, desktop = false) {
     <div class="day-panel-head">
       <div class="min-w-0"><p class="day-panel-title"><span class="day-panel-sel">Dia selecionado</span>${wd}, ${d} de ${MONTH_NAMES[m - 1].toLowerCase()} de ${y}</p>
         ${hol ? `<p class="text-[11px] font-bold ${hol.tipo === 'facultativo' ? 'text-slate-600' : 'text-amber-700'}"><i class="fa-regular ${hol.tipo === 'facultativo' ? 'fa-calendar-minus' : 'fa-calendar-check'} mr-1"></i>${escapeHTML(holidayLabel(hol))}</p>` : ''}
-        <p class="text-[11px] text-cohab-medium">${items.length ? `${items.length} pauta(s)` : 'Nenhuma pauta'}</p></div>
+        <p class="text-[11px] text-cohab-medium">${items.length ? `${items.length} demanda(s) neste dia` : 'Nenhuma demanda'}</p></div>
       <div class="flex items-center gap-2 shrink-0">
         ${editable ? `<button type="button" onclick="openPautaModal(null, '${dISO}')" class="btn-primary h-8 px-3 text-xs"><i class="fa-solid fa-plus text-[10px]"></i> Pauta</button>` : ''}
-        ${desktop ? `<button type="button" onclick="selectCalendarDay('${dISO}')" class="h-8 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-xs font-bold inline-flex items-center gap-1.5" aria-label="Mostrar menos: recolher a lista do dia"><i class="fa-solid fa-chevron-up text-[10px]"></i> Mostrar menos</button>` : ''}
+        ${desktop ? `<button type="button" onclick="selectCalendarDay('${dISO}')" class="h-8 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-xs font-bold inline-flex items-center gap-1.5" aria-label="Fechar a lista do dia"><i class="fa-solid fa-xmark text-[10px]"></i> Fechar lista</button>` : ''}
       </div>
     </div>
     <div class="day-panel-list p-3" data-day-stack>${items.length ? '' : `<p class="text-xs text-cohab-medium text-center py-3">${dISO === tISO ? 'Nada marcado para hoje.' : 'Nada marcado neste dia.'}</p>`}</div>`;
   const stack = panel.querySelector('[data-day-stack]');
-  items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable, 'full')));
+  items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable, 'wide')));
 }
 
 // Agenda do celular: lista contínua de meses, com "carregar anterior/próximo"
@@ -1409,6 +1422,8 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   const isPublished = pauta.status === 'Publicado';
   const assignees = normalizeAssignees(pauta.responsavel);
   const compact = mode === 'grid';
+  const cellMode = mode === 'cell';   // primeira pauta na grade: caixa completa, como na versão anterior
+  const wide = mode === 'wide';       // lista abaixo do calendário: largura total, todas as informações
 
   const card = document.createElement('div');
   card.setAttribute('data-pauta-card', pauta.id);
@@ -1416,7 +1431,7 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   if (compact) { card.setAttribute('data-tip', pauta.titulo); card.setAttribute('aria-label', `${pauta.titulo}, ${pauta.status}`); }
   card.onclick = (e) => { if (!e.target.closest('[data-dropdown-root]')) openPautaModal(pauta.id); };
   card.onkeydown = (e) => { if (e.key === 'Enter') openPautaModal(pauta.id); };
-  card.className = `${compact ? 'cal-card' : 'w-full p-2.5'} rounded-lg border border-l-4 ${statusInfo.borderClass} shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
+  card.className = `${compact ? 'cal-card' : cellMode ? 'cal-full-card w-full p-1.5 xl:p-2' : wide ? 'day-wide-card w-full p-3' : 'w-full p-2.5'} rounded-lg border border-l-4 ${statusInfo.borderClass} shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
     isPastDay ? 'bg-cohab-pastCard border-cohab-border hover:bg-surface' : 'bg-surface border-cohab-border hover:shadow-sm'}`;
 
   const statusOptionsHTML = Object.keys(STATUS_META).map(st => `
@@ -1431,7 +1446,7 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   const canais = CanaisCohab.normalizar(pauta.canais);
 
   const statusControl = editable ? `
-    <div class="relative flex items-center min-w-0 ${compact ? 'cal-card-status' : 'min-w-[5.75rem]'}" data-dropdown-root>
+    <div class="relative flex items-center min-w-0 ${compact ? 'cal-card-status' : cellMode ? 'cal-full-status' : 'min-w-[5.75rem]'}" data-dropdown-root>
       <button type="button" onclick="toggleCustomDropdown('statusMenu-${pauta.id}-${mode}', event)" aria-label="Status: ${escapeHTML(pauta.status)}. Alterar"
         class="w-full ${compact ? 'h-5' : 'h-6'} inline-flex items-center justify-between gap-1 text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} hover:border-cohab-graphite/40 transition min-w-0">
         <span class="truncate leading-none">${escapeHTML(pauta.status)}</span>
@@ -1439,12 +1454,46 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
       </button>
       <div id="statusMenu-${pauta.id}-${mode}" data-dropdown-menu class="hidden absolute left-0 bottom-full mb-1 w-32 bg-surface border border-cohab-border rounded-lg shadow-lg py-1 z-30">${statusOptionsHTML}</div>
     </div>` : `
-    <span class="${compact ? 'cal-card-status h-5' : 'h-6'} inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
+    <span class="${compact ? 'cal-card-status h-5' : cellMode ? 'cal-full-status h-5' : 'h-6'} inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
 
   const endIcons = `
       <span data-tip="${escapeHTML(assigneeTitle)}" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} px-1 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
       ${isPublished ? `<span data-tip="Conteúdo publicado" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center">${priorityIcon(pauta.nivel)}</span>`}`;
 
+  if (cellMode) {
+    card.innerHTML = `
+    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" data-tip="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
+    ${pauta.editoria ? `<p class="mt-0.5 xl:mt-1 text-[9.5px] xl:text-[10px] font-semibold text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria)}</span></p>` : ''}
+    ${pauta.formato || canais.length ? `<p class="mt-0.5 text-[9.5px] xl:text-[10px] text-cohab-medium truncate flex items-center gap-1 leading-tight">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : ''}${canais.length ? `<span class="inline-flex items-center gap-1 ${pauta.formato ? 'ml-1' : ''} shrink-0">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="text-[9px] font-bold">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>` : ''}
+    <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex items-center justify-between gap-1 w-full min-w-0">
+      ${statusControl}
+      <div class="flex items-center justify-end gap-1 ml-auto shrink-0">${endIcons}</div>
+    </div>`;
+    return card;
+  }
+  if (wide) {
+    const dias = diasAte(pauta.data);
+    card.innerHTML = `
+    <div class="day-wide-grid">
+      <div class="min-w-0">
+        <p class="text-[13px] font-extrabold leading-snug break-words ${isPublished ? 'line-through text-cohab-medium' : 'text-cohab-graphiteDark'}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-cohab-medium">
+          <span class="inline-flex items-center gap-1"><i class="fa-regular fa-calendar text-[9px]"></i>${formatDateBR(pauta.data)}${!isPublished ? ` · <span class="${dias < 0 ? 'text-red-700 font-bold' : ''}">${prazoTexto(pauta.data)}</span>` : ''}</span>
+          <span class="inline-flex items-center gap-1">${pauta.tipo === 'QUENTE' ? '<i class="fa-solid fa-fire hot-icon text-[9px]"></i>Pauta quente' : '<i class="fa-regular fa-snowflake cold-icon text-[9px]"></i>Pauta fria'}</span>
+          ${pauta.editoria ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-tag text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
+          ${pauta.formato ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
+          <span class="inline-flex items-center gap-1"><i class="fa-regular fa-user text-[9px] text-cohab-graphite/70"></i>${assignees.length ? escapeHTML(assignees.join(', ')) : 'Sem designação'}</span>
+        </div>
+        ${canais.length ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${canais.map(id => CanaisCohab.selo(id)).join('')}</div>` : ''}
+        ${pauta.descricao ? `<p class="mt-2 text-[11.5px] text-cohab-graphite whitespace-pre-wrap break-words">${escapeHTML(pauta.descricao)}</p>` : ''}
+      </div>
+      <div class="day-wide-side">
+        ${statusControl}
+        <div class="flex items-center gap-1">${isPublished ? endIcons : `${priorityTag(pauta.nivel)}<span data-tip="${escapeHTML(assigneeTitle)}" class="h-6 min-w-6 px-1 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>`}</div>
+      </div>
+    </div>`;
+    return card;
+  }
   if (compact) {
     card.innerHTML = `
       <p class="cal-card-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
@@ -1893,7 +1942,16 @@ function updateModalPriority() {
   const iso = $('pautaData').value;
   if (!iso) { box.innerHTML = '<span class="text-xs text-cohab-medium">Escolha a data prevista para calcular.</span>'; return; }
   const k = nivelPorData(iso);
-  box.innerHTML = `${priorityTag(k, 'md')}<span class="text-xs font-semibold text-cohab-graphite">${prazoTexto(iso)}</span><span class="text-[11px] text-cohab-medium w-full">${faixasTexto()}</span>`;
+  box.innerHTML = `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full" role="radiogroup" aria-label="Prioridade (automática)">
+      ${PRIORITY_KEYS.map(n => `
+        <label class="min-w-0 prio-auto-opt" data-tip="${n === k ? 'Prioridade atual, pela data prevista' : 'Muda sozinha conforme a data se aproxima'}">
+          <input type="radio" name="pautaNivelView" value="${n}" class="peer sr-only" ${n === k ? 'checked' : ''} disabled />
+          <div class="choice-chip prio-chip prio-chip-${n}">${priorityIcon(n).replace(/ data-tip="[^"]*"/, '')}<span class="truncate">${PRIORITY_META[n].label}</span></div>
+        </label>`).join('')}
+    </div>
+    <span class="text-xs font-semibold ${diasAte(iso) < 0 ? 'text-red-700' : 'text-cohab-graphite'}"><i class="fa-regular fa-clock mr-1"></i>${prazoTexto(iso)}</span>
+    <span class="text-[11px] text-cohab-medium">${faixasTexto()}</span>`;
 }
 function setModalPriority() { updateModalPriority(); } // compatibilidade com o módulo de respostas
 
@@ -1930,8 +1988,8 @@ function renderPriorityLegend() {
     <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
     <p class="legend-title">Feriados</p>
     <ul class="space-y-1.5">
-      ${row('<span class="hol-key hol-key-feriado"></span>', 'Feriado', 'sem expediente')}
-      ${row('<span class="hol-key hol-key-facultativo"></span>', 'Ponto facultativo', 'governo de MG')}
+      ${row('<span class="hol-key hol-key-feriado"></span>', 'Feriado', 'Sem expediente')}
+      ${row('<span class="hol-key hol-key-facultativo"></span>', 'Ponto facultativo', 'Governo de Minas')}
     </ul>
     <p class="text-cohab-medium">Cada pontinho na caixa do dia é uma pauta, na cor do status.</p>
     <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
