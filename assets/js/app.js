@@ -742,17 +742,21 @@ function mapPauta(row) {
 async function loadAll() {
   setSync('loading');
   try {
-    const [p, s, l, pr, ed, cp] = await Promise.all([
+    const [p, s, l, pr, ed, cp, cpers, fpers] = await Promise.all([
       sb.from('pautas').select('*').is('deleted_at', null).order('data', { ascending: true }),
       sb.from('sugestoes').select('*').order('created_at', { ascending: false }),
       sb.from('logs').select('*').order('created_at', { ascending: false }).limit(500),
       sb.from('profiles').select('id, nome, email, role, ativo, created_at').order('nome', { ascending: true }),
       sb.from('editorias').select('nome').order('nome', { ascending: true }),
-      sb.from('config_prioridade').select('urgente_ate, alta_ate, media_ate').eq('id', 1).maybeSingle()
+      sb.from('config_prioridade').select('urgente_ate, alta_ate, media_ate').eq('id', 1).maybeSingle(),
+      sb.from('canais_personalizados').select('id, nome').order('created_at', { ascending: true }),
+      sb.from('formatos_personalizados').select('canal, nome').order('created_at', { ascending: true })
     ]);
     const firstErr = [p, s, l, pr, ed].find(r => r.error)?.error;
     if (firstErr) throw firstErr;
     if (!cp.error && cp.data) prioConfig = { ...PRIO_DEFAULT, ...cp.data };
+    // destinos e formatos criados pela equipe (se a tabela ainda não existir, segue só com os padrão)
+    CanaisCohab.definirPersonalizados(cpers.error ? [] : cpers.data, fpers.error ? [] : fpers.data);
 
     state.pautas = (p.data || []).map(mapPauta);
     pautas = state.pautas;
@@ -2002,7 +2006,90 @@ function renderCanaisChoices(selecionados = []) {
     <label class="canal-chip" style="--canal:${c.cor}">
       <input type="checkbox" name="pautaCanal" value="${escapeHTML(c.id)}" class="sr-only peer" ${sel.has(c.id) ? 'checked' : ''} />
       <span class="canal-chip-box"><i class="${c.icone}" aria-hidden="true"></i><span>${escapeHTML(c.nome)}</span></span>
-    </label>`).join('');
+    </label>`).join('') + (can.edit() ? `
+    <div class="canal-add" data-canal-add>
+      <button type="button" class="canal-add-btn" onclick="abrirNovoDestino()" aria-label="Cadastrar novo destino" data-tip="Cadastrar novo destino"><i class="fa-solid fa-plus"></i></button>
+    </div>` : '');
+}
+
+// Cadastro de destino e de formato novos (ficam salvos para as próximas demandas)
+function campoNovo(container, { placeholder, rotulo, max, salvar, classe = '' }) {
+  // (div, não form: fica dentro do formulário da pauta e o Enter não pode salvar a pauta)
+  container.innerHTML = `
+    <div class="novo-item ${classe}">
+      <input type="text" maxlength="${max}" placeholder="${placeholder}" aria-label="${rotulo}" class="novo-item-input" enterkeyhint="done" />
+      <button type="button" class="novo-item-ok" aria-label="Salvar"><i class="fa-solid fa-check"></i></button>
+      <button type="button" class="novo-item-x" aria-label="Cancelar"><i class="fa-solid fa-xmark"></i></button>
+    </div>`;
+  const form = container.querySelector('.novo-item'), input = form.querySelector('input');
+  let ocupado = false;
+  const enviar = async (e) => {
+    e?.preventDefault(); e?.stopPropagation();
+    const nome = input.value.replace(/\s+/g, ' ').trim();
+    if (!nome) { input.focus(); return; }
+    if (ocupado) return;
+    ocupado = true; form.classList.add('is-busy');
+    const ok = await salvar(nome);
+    ocupado = false; form.classList.remove('is-busy');
+    if (!ok) input.focus();
+  };
+  form.querySelector('.novo-item-ok').addEventListener('click', enviar);
+  form.querySelector('.novo-item-x').addEventListener('click', (e) => { e.stopPropagation(); renderCanaisChoices(getModalCanais()); renderFormatosChoices(getModalFormatos()); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') enviar(e);
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); form.querySelector('.novo-item-x').click(); }
+  });
+  setTimeout(() => input.focus(), 0);
+}
+function abrirNovoDestino() {
+  const box = document.querySelector('[data-canal-add]');
+  if (!box || !can.edit()) return;
+  campoNovo(box, {
+    placeholder: 'Nome do destino', rotulo: 'Nome do novo destino', max: 40, classe: 'novo-destino',
+    salvar: async (nome) => {
+      if (CanaisCohab.existeDestino(nome)) { showToast('Esse destino já existe na lista.', 'error'); return false; }
+      const id = CanaisCohab.novoId(nome);
+      if (id.length < 3) { showToast('Use letras ou números no nome do destino.', 'error'); return false; }
+      const { error } = await sb.from('canais_personalizados').insert({ id, nome });
+      if (error) { showToast(error.code === '23505' ? 'Esse destino já existe na lista.' : translateError(error), 'error'); return false; }
+      const sel = getModalCanais(), fm = getModalFormatos();
+      await recarregarPersonalizados(null, { id, nome });
+      renderCanaisChoices([...sel, id]);
+      renderFormatosChoices(fm);
+      showToast(`Destino "${nome}" cadastrado. Agora escolha os formatos dele.`, 'success');
+      setTimeout(() => document.querySelector(`[data-fmt-add="${id}"] button`)?.focus(), 50);
+      return true;
+    }
+  });
+}
+function abrirNovoFormato(canal) {
+  const box = document.querySelector(`[data-fmt-add="${CSS.escape(canal)}"]`);
+  if (!box || !can.edit()) return;
+  campoNovo(box, {
+    placeholder: 'Novo formato', rotulo: `Novo formato para ${CanaisCohab.info(canal).nome}`, max: 40, classe: 'novo-formato',
+    salvar: async (nome) => {
+      if (CanaisCohab.existeFormato(canal, nome)) { showToast('Esse formato já existe para este destino.', 'error'); return false; }
+      const { error } = await sb.from('formatos_personalizados').insert({ canal, nome });
+      if (error) { showToast(error.code === '23505' ? 'Esse formato já existe para este destino.' : translateError(error), 'error'); return false; }
+      const fm = getModalFormatos();
+      fm[canal] = [...(fm[canal] || []), nome];
+      await recarregarPersonalizados({ canal, nome });
+      renderFormatosChoices(fm);
+      showToast(`Formato "${nome}" cadastrado para ${CanaisCohab.info(canal).nome}.`, 'success');
+      return true;
+    }
+  });
+}
+async function recarregarPersonalizados(extraFormato, extraCanal) {
+  const [c, f] = await Promise.all([
+    sb.from('canais_personalizados').select('id, nome').order('created_at', { ascending: true }),
+    sb.from('formatos_personalizados').select('canal, nome').order('created_at', { ascending: true })
+  ]);
+  const formatos = f.error ? [] : [...(f.data || [])];
+  if (extraFormato && !formatos.some(x => x.canal === extraFormato.canal && x.nome === extraFormato.nome)) formatos.push(extraFormato);
+  const canais = c.error ? [] : [...(c.data || [])];
+  if (extraCanal && !canais.some(x => x.id === extraCanal.id)) canais.push(extraCanal);
+  CanaisCohab.definirPersonalizados(canais, formatos);
 }
 const getModalCanais = () => [...document.querySelectorAll('input[name="pautaCanal"]:checked')].map(i => i.value);
 
@@ -2037,6 +2124,7 @@ function renderFormatosChoices(mapa) {
               <input type="checkbox" class="sr-only peer" data-fmt-canal="${escapeHTML(id)}" value="${escapeHTML(f)}" ${marcados.has(f) ? 'checked' : ''} />
               <span>${escapeHTML(f)}</span>
             </label>`).join('')}
+          ${can.edit() ? `<span class="fmt-add" data-fmt-add="${escapeHTML(id)}"><button type="button" class="fmt-add-btn" onclick="abrirNovoFormato('${escapeHTML(id)}')" aria-label="Cadastrar novo formato para ${escapeHTML(c.nome)}" data-tip="Novo formato"><i class="fa-solid fa-plus"></i></button></span>` : ''}
         </div>
       </div>`;
   }).join('');
@@ -2089,24 +2177,46 @@ function renderPriorityLegend() {
   const row = (icon, text, hint = '') => `<li class="flex items-center gap-2"><span class="w-4 inline-flex justify-center shrink-0">${icon}</span><span class="font-semibold text-cohab-graphite">${text}</span>${hint ? `<span class="text-cohab-medium ml-auto">${hint}</span>` : ''}</li>`;
   const noTip = (html) => html.replace(/ data-tip="[^"]*"/, '');
   el.innerHTML = `
-    <p class="legend-title">Prioridade</p>
+    <p class="legend-title legend-title-info">Prioridade ${legendInfo('prio', 'Calculada pelos dias até a data prevista. A classificação quente/fria não muda a prioridade.')}</p>
     <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), PRIORITY_META[k].label, { urgente: `até ${prioConfig.urgente_ate} dia(s)`, alta: `até ${prioConfig.alta_ate} dias`, media: `até ${prioConfig.media_ate} dias`, baixa: `+${prioConfig.media_ate} dias` }[k])).join('')}</ul>
-    <p class="text-cohab-medium">Calculada pelos dias até a data prevista. A classificação quente/fria não muda a prioridade.</p>
     <p class="legend-title">Classificação</p>
     <ul class="space-y-1.5">
       ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'categoria editorial')}
       ${row('<i class="fa-regular fa-snowflake cold-icon"></i>', 'Pauta fria', 'categoria editorial')}
     </ul>
-    <p class="legend-title">Status <span class="font-semibold normal-case tracking-normal text-cohab-medium">(barra lateral do card)</span></p>
+    <p class="legend-title legend-title-info">Status ${legendInfo('status', 'A cor da barra lateral de cada cartão mostra o status da pauta. Na linha de baixo de cada dia, cada pontinho é uma pauta, na cor do status dela.')}</p>
     <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
     <p class="legend-title">Feriados</p>
     <ul class="space-y-1.5">
       ${row('<span class="hol-key hol-key-feriado"></span>', 'Feriado', 'Sem expediente')}
       ${row('<span class="hol-key hol-key-facultativo"></span>', 'Ponto facultativo', 'Governo de Minas')}
     </ul>
-    <p class="text-cohab-medium">Cada pontinho na caixa do dia é uma pauta, na cor do status.</p>
     <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
 }
+
+// Ícone ⓘ da legenda: abre uma caixinha flutuante com a explicação; fecha ao clicar fora
+function legendInfo(id, texto) {
+  return `<span class="legend-info-wrap"><button type="button" class="legend-info" aria-label="O que significa" aria-expanded="false" aria-controls="legendTip-${id}" onclick="toggleLegendTip(event, '${id}')"><i class="fa-solid fa-circle-info"></i></button><span id="legendTip-${id}" role="tooltip" class="legend-tip hidden">${texto}</span></span>`;
+}
+function closeLegendTips(exceto) {
+  document.querySelectorAll('.legend-tip:not(.hidden)').forEach(t => { if (t.id !== exceto) { t.classList.add('hidden'); t.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
+}
+function toggleLegendTip(event, id) {
+  event.stopPropagation();
+  const tip = $(`legendTip-${id}`), btn = event.currentTarget;
+  closeLegendTips(tip.id);
+  const abrir = tip.classList.contains('hidden');
+  tip.classList.toggle('hidden', !abrir);
+  btn.setAttribute('aria-expanded', String(abrir));
+  if (!abrir) return;
+  const r = btn.getBoundingClientRect();
+  const w = Math.min(230, window.innerWidth - 16);
+  tip.style.width = `${w}px`;
+  tip.style.left = `${Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8))}px`;
+  tip.style.top = `${r.bottom + 6}px`;
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.legend-info, .legend-tip')) closeLegendTips(); }, true);
+document.addEventListener('scroll', (e) => { if (!(e.target instanceof Element && e.target.closest('.legend-tip'))) closeLegendTips(); }, true);
 
 function toggleLegend(event) { togglePopover(event, 'legendBtn', 'legendMenu', renderPriorityLegend); }
 function toggleRoleLegend(event) { togglePopover(event, 'roleLegendBtn', 'roleLegendMenu', renderRoleLegend); }
