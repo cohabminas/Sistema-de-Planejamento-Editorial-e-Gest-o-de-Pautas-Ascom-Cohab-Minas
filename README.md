@@ -59,6 +59,8 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 **3.2.4 a 3.2.6** — a legenda acompanha a rolagem e tem rolagem própria; o menu de status dos cartões abre por cima do calendário; as explicações de Prioridade e Status na legenda ficam num ícone ⓘ. Na Categorização, o botão “+” cadastra um destino novo (ícone de etiqueta) e o “+” redondo de cada destino cadastra um formato novo; ficam salvos para toda a equipe (`canais_personalizados` e `formatos_personalizados`, migração `014_destinos_formatos_personalizados.sql`). Cadastro: editores e administradores; remoção: administradores (pelo banco).
 
+**3.3.0** — animações e microinterações em todo o sistema (`assets/js/motion.js` + bloco “movimento” do CSS): menus, janelas, avisos e dicas entram e saem com curva de mola suave; o calendário anima o “Mostrar mais/menos”, a troca de mês e o destaque do dia escolhido; a Categorização abre e recolhe acompanhando a altura e os chips selecionados dão um leve “pulo”; listas animam a entrada de itens novos e o reposicionamento dos demais. Usa só `transform`/`opacity` sempre que possível e é desligado para quem ativa “reduzir movimento” no sistema.
+
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 
 **Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`
