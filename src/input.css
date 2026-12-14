@@ -741,3 +741,16 @@ fieldset:disabled .canal-add, fieldset:disabled .fmt-add { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
+
+/* v3.3.2 · destino/formato avulso da demanda: "x" para remover */
+.canal-chip-extra { position: relative; }
+.canal-chip-extra .canal-chip-box { padding-right: 1.9rem; }
+.chip-x { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 9999px; font-size: .6rem; color: rgb(var(--c-medium)); flex-shrink: 0; transition: background-color .15s var(--ease-out, ease), color .15s var(--ease-out, ease); }
+.chip-x:hover { background: rgb(var(--c-bg)); color: #B84231; }
+.chip-x:focus-visible { outline: 2px solid #B84231; outline-offset: 1px; }
+.canal-chip-extra .chip-x { position: absolute; right: .45rem; top: 50%; translate: 0 -50%; }
+.fmt-chip-extra span { padding-right: .3rem; gap: .25rem; }
+.fmt-chip-extra input:checked + span .chip-x { color: rgb(255 255 255 / .85); }
+.fmt-chip-extra input:checked + span .chip-x:hover { background: rgb(255 255 255 / .2); color: #FFFFFF; }
+.novo-item-input::selection { background: rgb(184 66 49 / .16); color: rgb(var(--c-medium)); }
+fieldset:disabled .chip-x { display: none; }
