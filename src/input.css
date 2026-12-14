@@ -689,11 +689,11 @@ fieldset:disabled .canal-add, fieldset:disabled .fmt-add { display: none; }
 @starting-style { [data-modal]:not(.hidden) > * { scale: .96; translate: 0 14px; opacity: 0; } }
 
 /* Abas e áreas internas: troca com leve subida */
-:where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #prioConfigBox, #rsActionPanel > *) {
+:where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #sugCatContainer, #prioConfigBox, #rsActionPanel > *) {
   transition: opacity .3s var(--ease-out), translate .46s var(--spring);
 }
 @starting-style {
-  :where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #prioConfigBox):not(.hidden) { opacity: 0; translate: 0 8px; }
+  :where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #sugCatContainer, #prioConfigBox):not(.hidden) { opacity: 0; translate: 0 8px; }
 }
 
 /* Botões, abas e seletores: resposta ao toque e ao passar o mouse */
@@ -760,3 +760,16 @@ fieldset:disabled .chip-x { display: none; }
 .novo-item.novo-formato .novo-item-ok { background: var(--canal, #B84231); }
 .novo-item.novo-formato .novo-item-input::selection { background: color-mix(in srgb, var(--canal, #B84231) 18%, transparent); }
 .fmt-add-btn:focus-visible { outline-color: var(--canal, #B84231); }
+
+/* v3.4.0 · Sugestões de categorização (aba Log) */
+.sugcat-canal { display: inline-flex; align-items: center; gap: .3rem; margin-left: .5rem; padding: 0 .45rem; height: 1.25rem; border-radius: 9999px; font-size: 10px; font-weight: 700; color: rgb(var(--c-graphite)); background: color-mix(in srgb, var(--canal) 10%, transparent); vertical-align: middle; white-space: nowrap; }
+.sugcat-canal i { color: var(--canal); font-size: 9px; }
+.sugcat-del { width: 1.9rem; height: 1.9rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; color: rgb(var(--c-medium)); border: 1px solid transparent; font-size: .75rem; }
+.sugcat-del:hover { color: #B91C1C; background: rgb(254 226 226 / .6); border-color: rgb(254 202 202); }
+.sugcat-del:focus-visible { outline: 2px solid #B84231; outline-offset: 1px; }
+.log-switch { flex-wrap: wrap; max-width: 100%; }
+/* destino novo: o campo já usa o cinza que o destino vai ter */
+.novo-item.novo-destino { border-color: #64748B; box-shadow: 0 0 0 3px rgb(100 116 139 / .14); }
+.novo-item.novo-destino .novo-item-ok { background: #64748B; }
+.novo-item.novo-destino .novo-item-input::selection { background: rgb(100 116 139 / .18); }
+.canal-add-btn:hover { border-color: #64748B; color: #64748B; }
