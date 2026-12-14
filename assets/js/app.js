@@ -265,14 +265,14 @@ function showToast(message, type = 'success') {
   const container = $('toastContainer');
   if (!container) return;
   const toast = document.createElement('div');
-  toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 transition-opacity duration-300 max-w-sm ${
+  toast.className = `mi-toast pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 max-w-sm ${
     type === 'error' ? 'bg-red-50 text-red-800 border-red-200'
       : type === 'info' ? 'bg-surface text-cohab-graphite border-cohab-border'
         : 'bg-cohab-ink text-white border-cohab-graphiteDark'}`;
   const icon = type === 'error' ? 'fa-circle-exclamation text-red-500' : type === 'info' ? 'fa-circle-info text-sky-500' : 'fa-circle-check text-emerald-400';
   toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${escapeHTML(message)}</span>`;
   container.appendChild(toast);
-  setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, type === 'error' ? 5000 : 3000);
+  setTimeout(() => { toast.classList.add('is-leaving'); setTimeout(() => toast.remove(), 320); }, type === 'error' ? 5000 : 3000);
 }
 
 function translateError(error) {
@@ -1167,6 +1167,9 @@ function renderCalendar() {
         : isHighlight ? 'bg-cohab-terracottaLight/40 ring-1 ring-inset ring-cohab-terracotta/40'
           : isPastDay ? 'bg-cohab-past'
             : weekend ? 'bg-cohab-weekend hover:bg-cohab-bg/40' : 'bg-surface hover:bg-cohab-bg/30'}`;
+    cell.dataset.iso = isoDate;
+    cell.dataset.week = rowKey;
+    if (isHighlight) cell.dataset.hl = '1';
     if (isCurrentMonth) {
       cell.onclick = (e) => { if (!e.target.closest('[data-pauta-card], button, [data-dropdown-root]')) selectCalendarDay(isoDate); };
       if (editable) cell.ondblclick = (e) => { if (!e.target.closest('[data-pauta-card]')) openPautaModal(null, isoDate); };
@@ -2056,6 +2059,7 @@ function abrirNovoDestino() {
       await recarregarPersonalizados(null, { id, nome });
       renderCanaisChoices([...sel, id]);
       renderFormatosChoices(fm);
+      window.Motion?.pop(document.querySelector(`input[name="pautaCanal"][value="${CSS.escape(id)}"]`)?.nextElementSibling);
       showToast(`Destino "${nome}" cadastrado. Agora escolha os formatos dele.`, 'success');
       setTimeout(() => document.querySelector(`[data-fmt-add="${id}"] button`)?.focus(), 50);
       return true;
@@ -2075,6 +2079,7 @@ function abrirNovoFormato(canal) {
       fm[canal] = [...(fm[canal] || []), nome];
       await recarregarPersonalizados({ canal, nome });
       renderFormatosChoices(fm);
+      window.Motion?.pop([...document.querySelectorAll(`#pautaFormatosBox input[data-fmt-canal="${CSS.escape(canal)}"]`)].find(i => i.value === nome)?.nextElementSibling);
       showToast(`Formato "${nome}" cadastrado para ${CanaisCohab.info(canal).nome}.`, 'success');
       return true;
     }
