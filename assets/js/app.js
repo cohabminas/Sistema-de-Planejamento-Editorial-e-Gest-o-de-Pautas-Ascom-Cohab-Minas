@@ -1134,12 +1134,14 @@ function renderCalendar() {
     const hol = isCurrentMonth ? holidays[isoDate] : null;
     const weekend = cellIdx % 7 === 0 || cellIdx % 7 === 6;
     const isSel = isoDate === selectedDayISO;
+    // destaque suave: no dia escolhido; sem escolha, no dia de hoje
+    const isHighlight = isCurrentMonth && isoDate === (selectedDayISO || tISO);
 
     const cell = document.createElement('div');
-    cell.className = `calendar-cell cal-cell p-1.5 xl:p-2 ${rowExpanded ? 'is-expanded' : ''} ${isSel ? 'is-selected' : ''} ${
+    cell.className = `calendar-cell cal-cell ${rowExpanded ? 'is-expanded' : ''} ${isSel ? 'is-selected' : ''} ${
       !isCurrentMonth ? 'bg-cohab-muted text-cohab-medium/60'
-        : isPastDay ? 'bg-cohab-past'
-          : isToday ? 'bg-cohab-terracottaLight/40 ring-1 ring-inset ring-cohab-terracotta/40'
+        : isHighlight ? 'bg-cohab-terracottaLight/40 ring-1 ring-inset ring-cohab-terracotta/40'
+          : isPastDay ? 'bg-cohab-past'
             : weekend ? 'bg-cohab-weekend hover:bg-cohab-bg/40' : 'bg-surface hover:bg-cohab-bg/30'}`;
     if (isCurrentMonth) {
       cell.onclick = (e) => { if (!e.target.closest('[data-pauta-card], button, [data-dropdown-root]')) selectCalendarDay(isoDate); };
@@ -1178,7 +1180,6 @@ function renderCalendar() {
     if (dayPautas.length) {
       const n = dayPautas.length;
       sum.innerHTML = `
-        <span class="cal-count" data-tip="${n} demanda(s) neste dia">${n}</span>
         <span class="cal-dots ${n > 12 ? 'is-many' : ''}" role="img" aria-label="${n} demanda(s): ${dayPautas.map(p => p.status).join(', ')}">${dayPautas.map(p => `<span class="cal-dot" style="background:${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotHex}" data-tip="${escapeHTML(p.status)}"></span>`).join('')}</span>
         ${n > 1 ? `<button type="button" class="cal-more" onclick="toggleWeekExpand('${rowKey}')" aria-expanded="${rowExpanded}" aria-label="${rowExpanded ? 'Mostrar menos' : 'Mostrar mais'}: semana de ${formatDateBR(rowKey)}">
           <span>${rowExpanded ? 'Mostrar menos' : 'Mostrar mais'}</span><i class="fa-solid ${rowExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
@@ -1202,12 +1203,7 @@ function toggleWeekExpand(weekISO) {
 function selectCalendarDay(iso) {
   const isMobile = window.matchMedia('(max-width: 767px)').matches;
   selectedDayISO = (!isMobile && selectedDayISO === iso) ? null : iso;
-  renderCalendar();
-  if (selectedDayISO && !isMobile) {
-    const panel = $('calendarDayPanel');
-    const r = panel.getBoundingClientRect();
-    if (r.top > window.innerHeight - 80) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  renderCalendar(); // sem rolar a página: a lista aparece abaixo da grade
 }
 
 // ---------------------------------------------------------------- formato do calendário
@@ -1432,7 +1428,7 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   if (compact) { card.setAttribute('data-tip', pauta.titulo); card.setAttribute('aria-label', `${pauta.titulo}, ${pauta.status}`); }
   card.onclick = (e) => { if (!e.target.closest('[data-dropdown-root]')) openPautaModal(pauta.id); };
   card.onkeydown = (e) => { if (e.key === 'Enter') openPautaModal(pauta.id); };
-  card.className = `${compact ? 'cal-card' : cellMode ? 'cal-full-card w-full p-1.5 xl:p-2' : wide ? 'day-wide-card w-full p-3' : 'w-full p-2.5'} rounded-lg border border-l-4 ${statusInfo.borderClass} shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
+  card.className = `${compact ? 'cal-card' : cellMode ? 'cal-full-card w-full p-1.5 xl:p-2' : wide ? 'day-wide-card w-full' : 'w-full p-2.5'} rounded-lg border border-l-4 ${statusInfo.borderClass} shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
     isPastDay ? 'bg-cohab-pastCard border-cohab-border hover:bg-surface' : 'bg-surface border-cohab-border hover:shadow-sm'}`;
 
   const statusOptionsHTML = Object.keys(STATUS_META).map(st => `
@@ -1463,10 +1459,10 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
 
   if (cellMode) {
     card.innerHTML = `
-    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" data-tip="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
-    ${pauta.editoria ? `<p class="mt-0.5 xl:mt-1 text-[9.5px] xl:text-[10px] font-semibold text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria)}</span></p>` : ''}
-    ${pauta.formato || canais.length ? `<p class="mt-0.5 text-[9.5px] xl:text-[10px] text-cohab-medium truncate flex items-center gap-1 leading-tight">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : ''}${canais.length ? `<span class="inline-flex items-center gap-1 ${pauta.formato ? 'ml-1' : ''} shrink-0">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="text-[9px] font-bold">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>` : ''}
-    <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex items-center justify-between gap-1 w-full min-w-0">
+    <p class="cal-full-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" data-tip="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
+    <p class="cal-full-line font-semibold"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria || 'Sem editoria')}</span></p>
+    <p class="cal-full-line">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : '<span class="truncate opacity-70">Sem formato</span>'}${canais.length ? `<span class="inline-flex items-center gap-1 ml-auto pl-1 shrink-0">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="text-[9px] font-bold">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>
+    <div class="cal-full-foot border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex items-center justify-between gap-1 w-full min-w-0">
       ${statusControl}
       <div class="flex items-center justify-end gap-1 ml-auto shrink-0">${endIcons}</div>
     </div>`;
@@ -1474,25 +1470,42 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   }
   if (wide) {
     const dias = diasAte(pauta.data);
+    const fmts = pauta.formatos || {};
+    const temMapa = Object.keys(fmts).length > 0; // demandas antigas guardavam um formato só
+    const campo = (rotulo, valor, icone) => `<div class="dw-field"><p class="dw-label">${rotulo}</p><p class="dw-value">${icone ? `<i class="${icone}"></i>` : ''}<span>${valor}</span></p></div>`;
     card.innerHTML = `
-    <div class="day-wide-grid">
+    <div class="dw-head">
       <div class="min-w-0">
-        <p class="text-[13px] font-extrabold leading-snug break-words ${isPublished ? 'line-through text-cohab-medium' : 'text-cohab-graphiteDark'}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-cohab-medium">
-          <span class="inline-flex items-center gap-1"><i class="fa-regular fa-calendar text-[9px]"></i>${formatDateBR(pauta.data)}${!isPublished ? ` · <span class="${dias < 0 ? 'text-red-700 font-bold' : ''}">${prazoTexto(pauta.data)}</span>` : ''}</span>
-          <span class="inline-flex items-center gap-1">${pauta.tipo === 'QUENTE' ? '<i class="fa-solid fa-fire hot-icon text-[9px]"></i>Pauta quente' : '<i class="fa-regular fa-snowflake cold-icon text-[9px]"></i>Pauta fria'}</span>
-          ${pauta.editoria ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-tag text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
-          ${pauta.formato && !Object.keys(pauta.formatos || {}).length ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
-          <span class="inline-flex items-center gap-1"><i class="fa-regular fa-user text-[9px] text-cohab-graphite/70"></i>${assignees.length ? escapeHTML(assignees.join(', ')) : 'Sem designação'}</span>
-        </div>
-        ${canais.length ? `<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">${canais.map(id => `<span class="inline-flex items-center gap-1">${CanaisCohab.selo(id)}${(pauta.formatos?.[id] || []).length ? `<span class="text-[11px] text-cohab-graphite"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.formatos[id].join(', '))}</span>` : ''}</span>`).join('')}</div>` : ''}
-        ${pauta.descricao ? `<p class="mt-2 text-[11.5px] text-cohab-graphite whitespace-pre-wrap break-words">${escapeHTML(pauta.descricao)}</p>` : ''}
+        <p class="dw-title ${isPublished ? 'line-through text-cohab-medium' : ''}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
       </div>
-      <div class="day-wide-side">
+      <div class="dw-actions">
         ${statusControl}
-        <div class="flex items-center gap-1">${isPublished ? endIcons : `${priorityTag(pauta.nivel)}<span data-tip="${escapeHTML(assigneeTitle)}" class="h-6 min-w-6 px-1 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>`}</div>
+        ${isPublished ? `<span class="h-6 px-2 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-bold"><i class="fa-solid fa-check text-[9px]"></i>Publicado</span>` : priorityTag(pauta.nivel, 'md')}
       </div>
-    </div>`;
+    </div>
+    <div class="dw-grid">
+      ${campo('Data prevista', `${formatDateBR(pauta.data)}${!isPublished ? ` <span class="dw-prazo ${dias < 0 ? 'is-late' : dias <= 1 ? 'is-soon' : ''}">${prazoTexto(pauta.data)}</span>` : ''}`, 'fa-regular fa-calendar')}
+      ${campo('Classificação', pauta.tipo === 'QUENTE' ? 'Pauta quente' : 'Pauta fria', pauta.tipo === 'QUENTE' ? 'fa-solid fa-fire hot-icon' : 'fa-regular fa-snowflake cold-icon')}
+      ${campo('Editoria', escapeHTML(pauta.editoria || 'Sem editoria'), 'fa-solid fa-tag')}
+      ${campo('Responsáveis', assignees.length ? escapeHTML(assignees.join(', ')) : 'Sem designação', 'fa-regular fa-user')}
+    </div>
+    ${canais.length || pauta.formato ? `
+    <div class="dw-section">
+      <p class="dw-label">Destinos e formatos</p>
+      <div class="dw-canais">
+        ${canais.map(id => { const c = CanaisCohab.info(id); const l = fmts[id] || []; return `
+          <div class="dw-canal" style="--canal:${c.cor}">
+            <span class="dw-canal-nome"><i class="${c.icone}" aria-hidden="true"></i>${escapeHTML(c.nome)}</span>
+            ${l.length ? `<span class="dw-canal-fmts">${l.map(f => `<span>${escapeHTML(f)}</span>`).join('')}</span>` : temMapa ? '<span class="dw-canal-vazio">sem formato</span>' : ''}
+          </div>`; }).join('')}
+        ${!temMapa && pauta.formato ? `<div class="dw-canal" style="--canal:#6B7280"><span class="dw-canal-nome"><i class="fa-solid fa-clapperboard"></i>Formato</span><span class="dw-canal-fmts"><span>${escapeHTML(pauta.formato)}</span></span></div>` : ''}
+      </div>
+    </div>` : ''}
+    ${pauta.descricao ? `
+    <div class="dw-section">
+      <p class="dw-label">Briefing e roteiro</p>
+      <p class="dw-brief">${escapeHTML(pauta.descricao)}</p>
+    </div>` : ''}`;
     return card;
   }
   if (compact) {
@@ -1986,9 +1999,8 @@ function renderFormatosChoices(mapa) {
   if (!box) return;
   const atual = mapa || {};
   const canais = CanaisCohab.normalizar(getModalCanais());
-  const legado = $('pautaFormato').value;
   if (!canais.length) {
-    box.innerHTML = `<p class="fmt-empty"><i class="fa-regular fa-hand-pointer mr-1"></i>Escolha o destino acima para ver os formatos disponíveis.${legado ? ` <span class="font-semibold text-cohab-graphite">Formato registrado antes: ${escapeHTML(legado)}.</span>` : ''}</p>`;
+    box.innerHTML = `<p class="fmt-empty"><i class="fa-regular fa-hand-pointer mr-1"></i>Escolha o destino acima para ver os formatos disponíveis.</p>`;
     updateCatBoxSummary();
     return;
   }
@@ -2007,7 +2019,7 @@ function renderFormatosChoices(mapa) {
             </label>`).join('')}
         </div>
       </div>`;
-  }).join('') + (legado && !Object.keys(CanaisCohab.limparFormatos(atual, canais)).length ? `<p class="fmt-empty">Formato registrado antes: <span class="font-semibold text-cohab-graphite">${escapeHTML(legado)}</span>. Marque os formatos de cada destino para atualizar.</p>` : '');
+  }).join('');
   updateCatBoxSummary();
 }
 const catBoxCompleta = () => {
@@ -2020,13 +2032,7 @@ function updateCatBoxSummary() {
   if (!resumo) return;
   const canais = CanaisCohab.normalizar(getModalCanais());
   const f = getModalFormatos();
-  const edSel = $('pautaEditoria');
-  const ed = edSel?.value && edSel.value !== '__NEW__' ? edSel.value : '';
-  if (!canais.length) {
-    resumo.textContent = 'Destino, formato de conteúdo e editoria da demanda';
-  } else {
-    resumo.innerHTML = canais.map(id => `<span class="cat-resumo-item">${CanaisCohab.icone(id)}${escapeHTML(CanaisCohab.info(id).nome)}${(f[id] || []).length ? `: ${escapeHTML(f[id].join(', '))}` : ' <em>sem formato</em>'}</span>`).join('') + (ed ? `<span class="cat-resumo-item"><i class="fa-solid fa-tag text-[9px]"></i>${escapeHTML(ed)}</span>` : '');
-  }
+  resumo.textContent = 'Destino, formato de conteúdo e editoria da demanda';
   const ok = catBoxCompleta();
   const faltam = canais.filter(id => !(f[id] || []).length).map(id => CanaisCohab.info(id).nome);
   status.className = `cat-box-status ${ok ? 'is-ok' : canais.length ? 'is-pend' : ''}`;
