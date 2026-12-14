@@ -729,6 +729,7 @@ function mapPauta(row) {
     status: normalizeLegacyStatus(row.status),
     responsavel: normalizeAssignees(row.responsaveis),
     formato: row.formato || '',
+    formatos: row.formatos && typeof row.formatos === 'object' ? row.formatos : {},
     editoria: row.editoria || 'Serviços',
     descricao: row.descricao || '',
     created_by: row.created_by,
@@ -1481,10 +1482,10 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
           <span class="inline-flex items-center gap-1"><i class="fa-regular fa-calendar text-[9px]"></i>${formatDateBR(pauta.data)}${!isPublished ? ` · <span class="${dias < 0 ? 'text-red-700 font-bold' : ''}">${prazoTexto(pauta.data)}</span>` : ''}</span>
           <span class="inline-flex items-center gap-1">${pauta.tipo === 'QUENTE' ? '<i class="fa-solid fa-fire hot-icon text-[9px]"></i>Pauta quente' : '<i class="fa-regular fa-snowflake cold-icon text-[9px]"></i>Pauta fria'}</span>
           ${pauta.editoria ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-tag text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
-          ${pauta.formato ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
+          ${pauta.formato && !Object.keys(pauta.formatos || {}).length ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
           <span class="inline-flex items-center gap-1"><i class="fa-regular fa-user text-[9px] text-cohab-graphite/70"></i>${assignees.length ? escapeHTML(assignees.join(', ')) : 'Sem designação'}</span>
         </div>
-        ${canais.length ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${canais.map(id => CanaisCohab.selo(id)).join('')}</div>` : ''}
+        ${canais.length ? `<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">${canais.map(id => `<span class="inline-flex items-center gap-1">${CanaisCohab.selo(id)}${(pauta.formatos?.[id] || []).length ? `<span class="text-[11px] text-cohab-graphite"><i class="fa-solid fa-clapperboard text-[9px] text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.formatos[id].join(', '))}</span>` : ''}</span>`).join('')}</div>` : ''}
         ${pauta.descricao ? `<p class="mt-2 text-[11.5px] text-cohab-graphite whitespace-pre-wrap break-words">${escapeHTML(pauta.descricao)}</p>` : ''}
       </div>
       <div class="day-wide-side">
@@ -1765,6 +1766,8 @@ function promoteSuggestionToPauta(sugId) {
   renderEditoriaOptions(sug.editoria || 'Serviços');
   $('pautaDescricao').value = sug.descricao || '';
   renderCanaisChoices(Array.isArray(sug.canais) ? sug.canais : []);
+  renderFormatosChoices(sug.formatos || {});
+  collapseCatBox(catBoxCompleta());
   requestAnimationFrame(() => autoGrow($('pautaDescricao')));
   const radio = document.querySelector(`input[name="pautaTipo"][value="${sug.tipo}"]`);
   if (radio) radio.checked = true;
@@ -1826,6 +1829,7 @@ async function confirmNewEditoria(selectId, wrapperId, inputId) {
 
 function setFormatoSelectValue(selectId, value) {
   const sel = $(selectId);
+  if (sel.tagName !== 'SELECT') { sel.value = value || ''; return; } // formulário da pauta: formatos por destino
   if (value && ![...sel.options].some(o => o.value === value)) {
     const opt = document.createElement('option');
     opt.value = value; opt.textContent = value;
@@ -1968,6 +1972,89 @@ function renderCanaisChoices(selecionados = []) {
     </label>`).join('');
 }
 const getModalCanais = () => [...document.querySelectorAll('input[name="pautaCanal"]:checked')].map(i => i.value);
+
+// Formatos de conteúdo por destino: ao marcar um destino, aparecem os formatos dele
+function getModalFormatos() {
+  const mapa = {};
+  document.querySelectorAll('#pautaFormatosBox input[data-fmt-canal]:checked').forEach(i => {
+    (mapa[i.dataset.fmtCanal] ||= []).push(i.value);
+  });
+  return CanaisCohab.limparFormatos(mapa, getModalCanais());
+}
+function renderFormatosChoices(mapa) {
+  const box = $('pautaFormatosBox');
+  if (!box) return;
+  const atual = mapa || {};
+  const canais = CanaisCohab.normalizar(getModalCanais());
+  const legado = $('pautaFormato').value;
+  if (!canais.length) {
+    box.innerHTML = `<p class="fmt-empty"><i class="fa-regular fa-hand-pointer mr-1"></i>Escolha o destino acima para ver os formatos disponíveis.${legado ? ` <span class="font-semibold text-cohab-graphite">Formato registrado antes: ${escapeHTML(legado)}.</span>` : ''}</p>`;
+    updateCatBoxSummary();
+    return;
+  }
+  box.innerHTML = canais.map(id => {
+    const c = CanaisCohab.info(id);
+    const marcados = new Set(atual[id] || []);
+    const opcoes = [...new Set([...CanaisCohab.formatosDe(id), ...marcados])];
+    return `
+      <div class="fmt-row" style="--canal:${c.cor}">
+        <span class="fmt-row-canal"><i class="${c.icone}" aria-hidden="true"></i>${escapeHTML(c.nome)}</span>
+        <div class="fmt-chips" role="group" aria-label="Formatos para ${escapeHTML(c.nome)}">
+          ${opcoes.map(f => `
+            <label class="fmt-chip">
+              <input type="checkbox" class="sr-only peer" data-fmt-canal="${escapeHTML(id)}" value="${escapeHTML(f)}" ${marcados.has(f) ? 'checked' : ''} />
+              <span>${escapeHTML(f)}</span>
+            </label>`).join('')}
+        </div>
+      </div>`;
+  }).join('') + (legado && !Object.keys(CanaisCohab.limparFormatos(atual, canais)).length ? `<p class="fmt-empty">Formato registrado antes: <span class="font-semibold text-cohab-graphite">${escapeHTML(legado)}</span>. Marque os formatos de cada destino para atualizar.</p>` : '');
+  updateCatBoxSummary();
+}
+const catBoxCompleta = () => {
+  const canais = CanaisCohab.normalizar(getModalCanais());
+  const f = getModalFormatos();
+  return canais.length > 0 && canais.every(id => (f[id] || []).length);
+};
+function updateCatBoxSummary() {
+  const resumo = $('catBoxResumo'), status = $('catBoxStatus');
+  if (!resumo) return;
+  const canais = CanaisCohab.normalizar(getModalCanais());
+  const f = getModalFormatos();
+  const edSel = $('pautaEditoria');
+  const ed = edSel?.value && edSel.value !== '__NEW__' ? edSel.value : '';
+  if (!canais.length) {
+    resumo.textContent = 'Destino, formato de conteúdo e editoria da demanda';
+  } else {
+    resumo.innerHTML = canais.map(id => `<span class="cat-resumo-item">${CanaisCohab.icone(id)}${escapeHTML(CanaisCohab.info(id).nome)}${(f[id] || []).length ? `: ${escapeHTML(f[id].join(', '))}` : ' <em>sem formato</em>'}</span>`).join('') + (ed ? `<span class="cat-resumo-item"><i class="fa-solid fa-tag text-[9px]"></i>${escapeHTML(ed)}</span>` : '');
+  }
+  const ok = catBoxCompleta();
+  const faltam = canais.filter(id => !(f[id] || []).length).map(id => CanaisCohab.info(id).nome);
+  status.className = `cat-box-status ${ok ? 'is-ok' : canais.length ? 'is-pend' : ''}`;
+  status.innerHTML = ok ? '<i class="fa-solid fa-check"></i> Completa' : canais.length ? `<i class="fa-solid fa-circle-exclamation"></i> Falta formato: ${escapeHTML(faltam.join(', '))}` : '';
+}
+function collapseCatBox(collapse) {
+  const box = $('catBox');
+  if (!box) return;
+  box.classList.toggle('is-collapsed', !!collapse);
+  $('catBoxToggle').setAttribute('aria-expanded', String(!collapse));
+  updateCatBoxSummary();
+  if (collapse && box.contains(document.activeElement) && document.activeElement !== $('catBoxToggle')) $('catBoxToggle').focus();
+}
+function toggleCatBox() { collapseCatBox(!$('catBox').classList.contains('is-collapsed')); }
+function initCatBox() {
+  const box = $('catBox');
+  if (!box || box.dataset.ready) return;
+  box.dataset.ready = '1';
+  $('pautaCanaisGroup').addEventListener('change', () => renderFormatosChoices(getModalFormatos()));
+  $('pautaFormatosBox').addEventListener('change', updateCatBoxSummary);
+  $('pautaEditoria').addEventListener('change', updateCatBoxSummary);
+  // terminou de preencher e saiu da caixa: recolhe sozinha
+  box.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget;
+    if (!to || box.contains(to) || box.classList.contains('is-collapsed')) return;
+    if (catBoxCompleta() && $('pautaEditoria').value !== '__NEW__') collapseCatBox(true);
+  });
+}
 const canaisInline = (lista) => (lista && lista.length) ? `<span class="inline-flex items-center gap-1.5">${CanaisCohab.normalizar(lista).map(id => CanaisCohab.icone(id)).join('')}</span>` : '';
 
 function renderPriorityLegend() {
@@ -2144,6 +2231,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     modalAssignees = [...pauta.responsavel];
     setFormatoSelectValue('pautaFormato', pauta.formato || '');
     renderEditoriaOptions(pauta.editoria || 'Serviços');
+    renderFormatosChoices(pauta.formatos || {});
     $('pautaDescricao').value = pauta.descricao || '';
     const radio = document.querySelector(`input[name="pautaTipo"][value="${pauta.tipo || 'FRIA'}"]`);
     if (radio) radio.checked = true;
@@ -2169,6 +2257,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     modalAssignees = state.profile?.nome ? [state.profile.nome] : [];
     setFormatoSelectValue('pautaFormato', '');
     renderEditoriaOptions('Serviços');
+    renderFormatosChoices({});
     $('pautaDescricao').value = '';
     const radio = document.querySelector('input[name="pautaTipo"][value="FRIA"]');
     if (radio) radio.checked = true;
@@ -2181,6 +2270,8 @@ function openPautaModal(pautaId = null, prefillDate = null) {
   $('pautaSaveBtn').classList.toggle('hidden', !editable);
   $('pautaCancelBtn').textContent = editable ? 'Cancelar' : 'Fechar';
   renderModalAssigneesList();
+  initCatBox();
+  collapseCatBox(!!pautaId && (catBoxCompleta() || !editable));
   openModal('pautaModal');
   requestAnimationFrame(() => autoGrow($('pautaDescricao')));
   updateModalPriority();
@@ -2203,6 +2294,7 @@ async function savePauta(event) {
   const nivel = nivelPorData(data); // automática (o banco recalcula do mesmo jeito)
   const status = $('pautaStatus').value;
   const canais = CanaisCohab.normalizar(getModalCanais());
+  const formatos = getModalFormatos();
 
   const customPending = $('pautaResponsavel').value === 'CUSTOM' ? $('pautaResponsavelCustom').value.trim() : '';
   if (customPending && !modalAssignees.some(p => p.toLowerCase() === customPending.toLowerCase())) modalAssignees.push(customPending);
@@ -2219,7 +2311,8 @@ async function savePauta(event) {
   const payload = {
     titulo, data, tipo, nivel, status, canais,
     responsaveis: [...modalAssignees].slice(0, 20),
-    formato: $('pautaFormato').value || null,
+    formatos,
+    formato: (CanaisCohab.resumoFormatos(formatos, canais) || $('pautaFormato').value || '').slice(0, 300) || null,
     editoria,
     descricao: $('pautaDescricao').value.trim() || null
   };
@@ -2236,6 +2329,7 @@ async function savePauta(event) {
     }), 'Resposta convertida em pauta!');
     setButtonLoading(btn, false);
     if (!conv.ok) return;
+    if (conv.data && Object.keys(payload.formatos).length) await sb.from('pautas').update({ formatos: payload.formatos, formato: payload.formato }).eq('id', conv.data);
     closePautaModal();
     const [cy, cm] = data.split('-').map(Number);
     if (cy && cm) { currentYear = cy; currentMonth = cm - 1; }
@@ -2765,7 +2859,7 @@ function exportToExcel(event) {
         <td style="padding:8px;border:1px solid #DDD;font-weight:bold;">${cell(p.titulo)}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(CanaisCohab.nomes(p.canais).join(', ') || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.editoria || '-')}</td>
-        <td style="padding:8px;border:1px solid #DDD;">${cell(p.formato || '-')}</td>
+        <td style="padding:8px;border:1px solid #DDD;">${cell(CanaisCohab.detalheFormatos(p.formatos || {}, p.canais) || p.formato || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${p.tipo === 'QUENTE' ? 'Pauta Quente' : 'Pauta Fria'}</td>
         <td style="padding:8px;border:1px solid #DDD;">${p.status === 'Publicado' ? '-' : PRIORITY_META[prioOf(p)].label}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.status)}</td>
@@ -2887,7 +2981,12 @@ function generateEditorialReport(event) {
   const total = items.length;
   const countBy = (fn) => items.reduce((acc, it) => { const k = fn(it); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
   const byStatus = countBy(i => i.status || 'A Fazer');
-  const byFormato = countBy(i => i.formato || 'Não definido');
+  // cada formato conta uma vez por pauta (uma demanda pode ter vários formatos, em vários destinos)
+  const byFormato = items.reduce((acc, it) => {
+    const lista = Object.keys(it.formatos || {}).length ? [...new Set(Object.values(it.formatos).flat())] : [it.formato || 'Não definido'];
+    lista.forEach(f => { acc[f] = (acc[f] || 0) + 1; });
+    return acc;
+  }, {});
   const byEditoria = countBy(i => i.editoria || 'Serviços');
   const byPessoa = items.reduce((acc, it) => { (it.responsavel.length ? it.responsavel : ['Sem designação']).forEach(n => { acc[n] = (acc[n] || 0) + 1; }); return acc; }, {});
   const quentes = items.filter(i => i.tipo === 'QUENTE').length;
