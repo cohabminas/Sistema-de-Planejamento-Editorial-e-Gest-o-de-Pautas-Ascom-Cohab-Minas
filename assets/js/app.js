@@ -23,6 +23,10 @@ const AUTH_URL_TYPE = (() => {
   const h = new URLSearchParams(window.location.hash.slice(1));
   return h.get('type') || new URLSearchParams(window.location.search).get('type') || '';
 })();
+// Domínio exato do e-mail institucional (o banco valida do mesmo jeito)
+const DOMINIO_INSTITUCIONAL = 'cohab.mg.gov.br';
+const isEmailInstitucional = (e) => /^[a-z0-9._%+-]+@cohab\.mg\.gov\.br$/.test(String(e || '').trim().toLowerCase());
+const MSG_DOMINIO = 'Use o seu e-mail institucional @cohab.mg.gov.br.';
 const AUTH_URL_ERROR = (() => {
   const h = new URLSearchParams(window.location.hash.slice(1));
   return h.get('error_description') || '';
@@ -75,6 +79,34 @@ const PRIORITY_META = {
   urgente: { label: 'Urgente', weight: 4, hex: '#B91C1C', text: '#FFFFFF', icon: 'fa-angles-up' }
 };
 const PRIORITY_KEYS = ['baixa', 'media', 'alta', 'urgente'];
+// Prioridade automática pelos dias restantes até a data prevista.
+// Faixas padrão (hipótese a validar pela Ascom; ajustáveis em Prioridades › Faixas):
+// urgente até 1 dia (ou atrasada) · alta até 3 · média até 7 · baixa acima de 7.
+const PRIO_DEFAULT = { urgente_ate: 1, alta_ate: 3, media_ate: 7 };
+let prioConfig = { ...PRIO_DEFAULT };
+function diasAte(iso) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = new Date(); const hoje = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  return Math.round((Date.UTC(y, m - 1, d) - hoje) / 864e5);
+}
+function nivelPorData(iso) {
+  const d = diasAte(iso);
+  if (d === null) return 'media';
+  if (d <= prioConfig.urgente_ate) return 'urgente';
+  if (d <= prioConfig.alta_ate) return 'alta';
+  if (d <= prioConfig.media_ate) return 'media';
+  return 'baixa';
+}
+function prazoTexto(iso) {
+  const d = diasAte(iso);
+  if (d === null) return '';
+  if (d < 0) return d === -1 ? 'atrasada há 1 dia' : `atrasada há ${-d} dias`;
+  if (d === 0) return 'vence hoje';
+  if (d === 1) return 'vence amanhã';
+  return `faltam ${d} dias`;
+}
+const faixasTexto = () => `Urgente: até ${prioConfig.urgente_ate} dia(s) ou atrasada · Alta: até ${prioConfig.alta_ate} dias · Média: até ${prioConfig.media_ate} dias · Baixa: mais de ${prioConfig.media_ate} dias`;
 const prioOf = (p) => PRIORITY_META[p?.nivel] ? p.nivel : 'media';
 const prioWeight = (p) => PRIORITY_META[prioOf(p)].weight;
 /** Etiqueta de prioridade (preenchimento integral + tooltip). size: 'sm' | 'md' */
@@ -153,7 +185,7 @@ const AGENDA_MAX_MONTHS = 24;
 // Formato do calendário no celular ('lista' ou 'mes'), lembrado neste aparelho
 const CAL_VIEW_KEY = 'cohab-cal-view';
 let calView = (() => { try { return localStorage.getItem(CAL_VIEW_KEY) === 'mes' ? 'mes' : 'lista'; } catch (_) { return 'lista'; } })();
-let selectedDayISO = null; // dia tocado na grade do celular
+let selectedDayISO = null; // dia escolhido na grade (celular e computador): a lista do dia aparece abaixo
 let searchCloseTimer = null;
 let reloadTimer = null;
 let mfaEnrollFactorId = null;
@@ -318,8 +350,16 @@ function showScreen(name) {
   });
 }
 
-function showAuthStep(step) {
+let authHistoryPushed = false;
+function showAuthStep(step, opts = {}) {
   showScreen('auth');
+  // "Voltar" do navegador/celular retorna ao login sem fechar o aplicativo
+  if ((step === 'forgot' || step === 'mfa') && !authHistoryPushed && !opts.fromHistory) {
+    try { history.pushState({ authStep: step }, '', location.href); authHistoryPushed = true; } catch (_) { /* noop */ }
+  } else if (step === 'login' && authHistoryPushed && !opts.fromHistory) {
+    authHistoryPushed = false;
+    try { history.back(); } catch (_) { /* noop */ }
+  }
   document.querySelectorAll('[data-auth-step]').forEach(f => f.classList.toggle('hidden', f.dataset.authStep !== step));
   hideAuthMessages();
   if (step === 'setpw') {
@@ -409,7 +449,7 @@ async function bootAuth() {
 
   sb.auth.onAuthStateChange((event) => {
     // Não chamar o Supabase de forma síncrona aqui (evita travamento do supabase-js)
-    if (event === 'PASSWORD_RECOVERY') setTimeout(() => showAuthStep('setpw'), 0);
+    if (event === 'PASSWORD_RECOVERY') { state.recovery = true; setTimeout(() => showAuthStep('setpw'), 0); }
     // Logout remoto (outra aba, token revogado): só reage se ainda houver usuário em tela
     if (event === 'SIGNED_OUT') setTimeout(() => { if (state.user) { teardownApp(); showAuthStep('login'); showAuthInfo('Sua sessão foi encerrada.'); } }, 0);
   });
@@ -422,7 +462,8 @@ async function bootAuth() {
   }
 
   const { data: { session } } = await sb.auth.getSession();
-  if (session && (AUTH_URL_TYPE === 'invite' || AUTH_URL_TYPE === 'recovery')) {
+  if (session && (AUTH_URL_TYPE === 'invite' || AUTH_URL_TYPE === 'recovery' || state.recovery)) {
+    state.recovery = true;
     history.replaceState(null, '', appUrl());
     showAuthStep('setpw');
     return;
@@ -443,6 +484,7 @@ async function handleLogin(event) {
   const email = $('loginEmail').value.trim().toLowerCase();
   const password = $('loginPassword').value;
   if (!email || !password) { showAuthError('Informe e-mail e senha.'); return; }
+  if (!isEmailInstitucional(email)) { showAuthError(MSG_DOMINIO); $('loginEmail').focus(); return; }
 
   localStorage.setItem(REMEMBER_KEY, $('loginRemember').checked ? '1' : '0');
   const btn = $('loginSubmit');
@@ -482,13 +524,15 @@ async function handleMfaLogin(event) {
 async function handleForgot(event) {
   event.preventDefault();
   const email = $('forgotEmail').value.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showAuthError('Informe um e-mail válido.'); return; }
+  if (!isEmailInstitucional(email)) { showAuthError(MSG_DOMINIO); return; }
   const btn = event.submitter || event.target.querySelector('button[type=submit]');
   setButtonLoading(btn, true, 'Enviando…');
-  await sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
   setButtonLoading(btn, false);
+  if (error && /rate limit|too many|seconds/i.test(error.message)) { showAuthError('Muitos pedidos seguidos. Aguarde alguns minutos e tente de novo.'); return; }
+  if (error && /smtp|sending|send/i.test(error.message)) { showAuthError('O servidor não conseguiu enviar o e-mail agora. Peça ao administrador uma senha temporária.'); return; }
   // Mensagem neutra: não revela se o e-mail existe
-  showAuthInfo('Se o e-mail estiver cadastrado, você receberá o link em instantes. Verifique também o spam.');
+  showAuthInfo('Se o e-mail estiver cadastrado, você receberá o link em instantes. Abra o link neste mesmo navegador. Verifique também o spam.');
 }
 
 async function handleSetPassword(event) {
@@ -510,6 +554,7 @@ async function handleSetPassword(event) {
   }
   setButtonLoading(btn, false);
   $('newPassword').value = ''; $('newPasswordConfirm').value = '';
+  state.recovery = false;
   showToast('Senha definida com sucesso!');
   await afterSignIn();
 }
@@ -518,6 +563,14 @@ async function afterSignIn() {
   try {
     const { data: { user }, error: uErr } = await sb.auth.getUser();
     if (uErr || !user) { showAuthStep('login'); return; }
+    if (state.recovery) { showAuthStep('setpw'); return; }
+    if (!isEmailInstitucional(user.email)) {
+      teardownApp();
+      await sb.auth.signOut();
+      showAuthStep('login');
+      showAuthError(MSG_DOMINIO);
+      return;
+    }
 
     // Senha temporária: troca obrigatória antes de qualquer acesso
     if (user.app_metadata?.must_change_password === true) {
@@ -624,7 +677,7 @@ function enterApp() {
   updateUserChip();
   applyRoleUI();
   renderPriorityLegend();
-  renderPriorityChoices();
+  renderCanaisChoices([]);
   $('loadingState').innerHTML = LOADING_HTML;
   $('loadingState').classList.remove('hidden');
   TABS.forEach(t => $(`view-${t}`)?.classList.add('hidden'));
@@ -669,7 +722,9 @@ function mapPauta(row) {
     data: row.data,
     tipo: row.tipo,
     prioridade: row.prioridade,
-    nivel: PRIORITY_META[row.nivel] ? row.nivel : 'media',
+    nivel: nivelPorData(row.data),
+    canais: Array.isArray(row.canais) ? row.canais : [],
+    criado_por_nome: row.criado_por_nome || '',
     status: normalizeLegacyStatus(row.status),
     responsavel: normalizeAssignees(row.responsaveis),
     formato: row.formato || '',
@@ -685,15 +740,17 @@ function mapPauta(row) {
 async function loadAll() {
   setSync('loading');
   try {
-    const [p, s, l, pr, ed] = await Promise.all([
-      sb.from('pautas').select('*').order('data', { ascending: true }),
+    const [p, s, l, pr, ed, cp] = await Promise.all([
+      sb.from('pautas').select('*').is('deleted_at', null).order('data', { ascending: true }),
       sb.from('sugestoes').select('*').order('created_at', { ascending: false }),
       sb.from('logs').select('*').order('created_at', { ascending: false }).limit(500),
       sb.from('profiles').select('id, nome, email, role, ativo, created_at').order('nome', { ascending: true }),
-      sb.from('editorias').select('nome').order('nome', { ascending: true })
+      sb.from('editorias').select('nome').order('nome', { ascending: true }),
+      sb.from('config_prioridade').select('urgente_ate, alta_ate, media_ate').eq('id', 1).maybeSingle()
     ]);
     const firstErr = [p, s, l, pr, ed].find(r => r.error)?.error;
     if (firstErr) throw firstErr;
+    if (!cp.error && cp.data) prioConfig = { ...PRIO_DEFAULT, ...cp.data };
 
     state.pautas = (p.data || []).map(mapPauta);
     pautas = state.pautas;
@@ -862,7 +919,7 @@ function matchesSearchAndFilter(pauta) {
   const q = stripAccents(($('searchInput')?.value || '').trim().toLowerCase());
   if (!q) return true;
   const st = normalizeLegacyStatus(pauta.status);
-  const tipoLabel = pauta.tipo === 'QUENTE' ? 'pauta quente urgente' : 'pauta fria';
+  const tipoLabel = pauta.tipo === 'QUENTE' ? 'pauta quente' : 'pauta fria';
   const prioText = st !== 'Publicado' ? `prioridade ${PRIORITY_META[prioOf(pauta)].label}` : 'publicado concluido realizado';
   const assignees = normalizeAssignees(pauta.responsavel);
   const day = pauta.data ? String(parseInt(pauta.data.split('-')[2], 10)) : '';
@@ -870,7 +927,7 @@ function matchesSearchAndFilter(pauta) {
   const haystack = stripAccents([
     pauta.titulo, pauta.editoria, pauta.formato, pauta.descricao, st, tipoLabel, prioText,
     assignees.join(' '), assignees.map(getPersonInitials).join(' '),
-    formatDateBR(pauta.data), pauta.data, day ? `dia ${day}` : '', monthName
+    formatDateBR(pauta.data), pauta.data, day ? `dia ${day}` : '', monthName, CanaisCohab.nomes(pauta.canais).join(' ')
   ].join(' ').toLowerCase());
   return q.split(/\s+/).filter(Boolean).every(t => haystack.includes(t));
 }
@@ -955,29 +1012,68 @@ function easterDate(year) {
   return new Date(year, month - 1, day);
 }
 
+// Feriados e pontos facultativos que afetam o expediente da Cohab Minas em Belo Horizonte.
+// Fontes: feriados nacionais (Lei 662/1949, Lei 6.802/1980, Lei 14.759/2023);
+// feriados municipais de BH (Lei municipal 1.327/1967, consolidada na Lei 11.397/2022:
+// Sexta-feira da Paixão, Corpus Christi, Assunção de Nossa Senhora e Imaculada Conceição);
+// pontos facultativos: calendário do Governo de Minas para as repartições estaduais
+// (Diário do Executivo de 02/12/2025 para 2026). Para anos sem calendário publicado,
+// os pontos facultativos usuais aparecem como "previsto".
+const HOLIDAY_SOURCE = 'Feriados nacionais e municipais de Belo Horizonte (Lei 1.327/1967); pontos facultativos do calendário do Governo de Minas para as repartições estaduais.';
+const PONTOS_FACULTATIVOS_MG = {
+  2026: {
+    '2026-01-02': 'Dia seguinte ao Ano-Novo', '2026-02-16': 'Carnaval', '2026-02-17': 'Carnaval', '2026-02-18': 'Quarta-feira de Cinzas',
+    '2026-04-02': 'Quinta-feira Santa', '2026-04-20': 'Véspera de Tiradentes', '2026-06-05': 'Dia seguinte a Corpus Christi',
+    '2026-10-30': 'Dia do Servidor Público', '2026-12-07': 'Véspera da Imaculada Conceição', '2026-12-24': 'Véspera de Natal', '2026-12-31': 'Véspera de Ano-Novo'
+  }
+};
 const holidayCache = {};
+/** Mapa ISO → { nome, tipo: 'nacional' | 'municipal' | 'facultativo', previsto?: true }. Uma entrada por data. */
 function getHolidaysForYear(year) {
   if (holidayCache[year]) return holidayCache[year];
   const easter = easterDate(year);
   const rel = (days) => { const d = new Date(easter); d.setDate(d.getDate() + days); return toISODate(d); };
-  holidayCache[year] = {
-    [`${year}-01-01`]: 'Confraternização Universal',
-    [rel(-48)]: 'Carnaval (ponto facultativo)',
-    [rel(-47)]: 'Carnaval (ponto facultativo)',
-    [rel(-2)]: 'Sexta-feira Santa',
-    [`${year}-04-21`]: 'Tiradentes',
-    [`${year}-05-01`]: 'Dia do Trabalho',
-    [rel(60)]: 'Corpus Christi',
-    [`${year}-09-07`]: 'Independência do Brasil',
-    [`${year}-10-12`]: 'Nossa Sra. Aparecida',
-    [`${year}-10-28`]: 'Dia do Servidor Público',
-    [`${year}-11-02`]: 'Finados',
-    [`${year}-11-15`]: 'Proclamação da República',
-    [`${year}-11-20`]: 'Consciência Negra',
-    [`${year}-12-25`]: 'Natal'
+  const out = {};
+  const add = (iso, nome, tipo, previsto = false) => {
+    const cur = out[iso];
+    const rank = { nacional: 3, municipal: 2, facultativo: 1 };
+    if (!cur) { out[iso] = { nome, tipo, ...(previsto ? { previsto: true } : {}) }; return; }
+    if (cur.nome === nome) return;                       // não duplica a mesma data
+    if (rank[tipo] > rank[cur.tipo]) out[iso] = { nome: `${nome} · ${cur.nome}`, tipo };
+    else if (tipo !== 'facultativo') cur.nome = `${cur.nome} · ${nome}`;
   };
-  return holidayCache[year];
+  // nacionais
+  add(`${year}-01-01`, 'Confraternização Universal', 'nacional');
+  add(rel(-2), 'Sexta-feira Santa', 'nacional');
+  add(`${year}-04-21`, 'Tiradentes', 'nacional');
+  add(`${year}-05-01`, 'Dia do Trabalho', 'nacional');
+  add(`${year}-09-07`, 'Independência do Brasil', 'nacional');
+  add(`${year}-10-12`, 'Nossa Sra. Aparecida', 'nacional');
+  add(`${year}-11-02`, 'Finados', 'nacional');
+  add(`${year}-11-15`, 'Proclamação da República', 'nacional');
+  add(`${year}-11-20`, 'Consciência Negra', 'nacional');
+  add(`${year}-12-25`, 'Natal', 'nacional');
+  // municipais de Belo Horizonte
+  add(rel(60), 'Corpus Christi', 'municipal');
+  add(`${year}-08-15`, 'Assunção de Nossa Senhora', 'municipal');
+  add(`${year}-12-08`, 'Imaculada Conceição', 'municipal');
+  // pontos facultativos (governo estadual)
+  const oficial = PONTOS_FACULTATIVOS_MG[year];
+  if (oficial) Object.entries(oficial).forEach(([iso, nome]) => add(iso, nome, 'facultativo'));
+  else {
+    add(rel(-48), 'Carnaval', 'facultativo', true);
+    add(rel(-47), 'Carnaval', 'facultativo', true);
+    add(rel(-46), 'Quarta-feira de Cinzas', 'facultativo', true);
+    add(rel(-3), 'Quinta-feira Santa', 'facultativo', true);
+    add(`${year}-10-28`, 'Dia do Servidor Público', 'facultativo', true);
+    add(`${year}-12-24`, 'Véspera de Natal', 'facultativo', true);
+    add(`${year}-12-31`, 'Véspera de Ano-Novo', 'facultativo', true);
+  }
+  holidayCache[year] = out;
+  return out;
 }
+const holidayLabel = (h) => h ? (h.tipo === 'facultativo' ? `${h.nome} (ponto facultativo${h.previsto ? ', previsto' : ''})` : `${h.nome}${h.tipo === 'municipal' ? ' (feriado em BH)' : ''}`) : '';
+const holidayBadge = (h, cls = '') => h ? `<div class="hol-badge hol-${h.tipo === 'facultativo' ? 'facultativo' : 'feriado'} ${cls}" data-tip="${escapeHTML(holidayLabel(h))}"><i class="fa-regular ${h.tipo === 'facultativo' ? 'fa-calendar-minus' : 'fa-calendar-check'}"></i><span>${escapeHTML(h.tipo === 'facultativo' ? `Facult.: ${h.nome}` : h.nome)}</span></div>` : '';
 
 function renderCalendar() {
   const grid = $('calendarGrid');
@@ -1002,11 +1098,18 @@ function renderCalendar() {
   grid.classList.toggle('gap-px', !isAgenda);
   grid.classList.toggle('bg-cohab-border', !isAgenda);
   grid.classList.toggle('mini-month', isMiniMonth);
-  $('calendarDayPanel').classList.toggle('hidden', !isMiniMonth);
+  $('calendarDayPanel').classList.toggle('hidden', isAgenda);
+  grid.classList.toggle('cal-grid-desk', !isAgenda && !isMiniMonth);
   renderCalendarFooter(isAgenda);
   if (isAgenda) { renderAgenda(grid, tISO, editable); return; }
   if (isMiniMonth) { renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysInMonth); return; }
 
+  // Grade do computador: todas as semanas com a mesma altura. Cada dia tem espaço fixo
+  // para o feriado, um número limitado de cartões e uma caixa de resumo com uma bolinha por pauta.
+  const visible = window.matchMedia('(min-width: 1280px)').matches ? 3 : 2;
+  grid.style.setProperty('--cal-visible', visible);
+  const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
+  if (selectedDayISO && !selectedDayISO.startsWith(monthPrefix)) selectedDayISO = null;
   const frag = document.createDocumentFragment();
   for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
     const dayOffset = cellIdx - firstDayWeekday + 1;
@@ -1022,27 +1125,27 @@ function renderCalendar() {
     const isoDate = `${cellYear}-${String(cellMonth + 1).padStart(2, '0')}-${String(cellDay).padStart(2, '0')}`;
     const isToday = isoDate === tISO;
     const isPastDay = isoDate < tISO && isCurrentMonth;
-    const holidayName = isCurrentMonth ? holidays[isoDate] : null;
+    const hol = isCurrentMonth ? holidays[isoDate] : null;
     const weekend = cellIdx % 7 === 0 || cellIdx % 7 === 6;
+    const isSel = isoDate === selectedDayISO;
 
     const cell = document.createElement('div');
-    cell.className = `calendar-cell p-1.5 xl:p-2 flex flex-col ${
+    cell.className = `calendar-cell cal-cell p-1.5 xl:p-2 ${isSel ? 'is-selected' : ''} ${
       !isCurrentMonth ? 'bg-cohab-muted text-cohab-medium/60'
         : isPastDay ? 'bg-cohab-past'
           : isToday ? 'bg-cohab-terracottaLight/40 ring-1 ring-inset ring-cohab-terracotta/40'
             : weekend ? 'bg-cohab-weekend hover:bg-cohab-bg/40' : 'bg-surface hover:bg-cohab-bg/30'}`;
-    if (editable) {
-      cell.ondblclick = (e) => { if (!e.target.closest('[data-pauta-card]')) openPautaModal(null, isoDate); };
+    if (isCurrentMonth) {
+      cell.onclick = (e) => { if (!e.target.closest('[data-pauta-card], button, [data-dropdown-root]')) selectCalendarDay(isoDate); };
+      if (editable) cell.ondblclick = (e) => { if (!e.target.closest('[data-pauta-card]')) openPautaModal(null, isoDate); };
     }
 
-    const dayPautas = state.pautas
-      .filter(p => p.data === isoDate && matchesSearchAndFilter(p))
-      .sort(sortByPriority);
+    const dayPautas = isCurrentMonth ? state.pautas.filter(p => p.data === isoDate && matchesSearchAndFilter(p)).sort(sortByPriority) : [];
 
     const header = document.createElement('div');
-    header.className = 'flex items-center justify-between gap-1 mb-1';
+    header.className = 'cal-cell-head';
     header.innerHTML = `
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 min-w-0">
         <span class="text-xs font-extrabold ${isToday ? 'px-1.5 py-0.5 rounded-md bg-cohab-terracotta text-white'
           : isPastDay ? 'line-through text-cohab-medium' : isCurrentMonth ? 'text-cohab-graphite' : 'text-cohab-medium/60'}">${cellDay}</span>
         ${isToday ? '<span class="text-[9px] font-extrabold uppercase text-cohab-terracotta hidden sm:inline">Hoje</span>' : ''}
@@ -1053,21 +1156,44 @@ function renderCalendar() {
         </button>` : ''}`;
     cell.appendChild(header);
 
-    if (holidayName) {
-      const hol = document.createElement('div');
-      hol.className = 'mb-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9px] font-bold text-amber-800 truncate';
-      hol.title = holidayName;
-      hol.innerHTML = `<i class="fa-regular fa-calendar-check mr-1"></i>${escapeHTML(holidayName)}`;
-      cell.appendChild(hol);
-    }
+    // espaço do feriado: sempre reservado, para todas as semanas ficarem iguais
+    const holSlot = document.createElement('div');
+    holSlot.className = 'cal-hol-slot';
+    holSlot.innerHTML = holidayBadge(hol);
+    cell.appendChild(holSlot);
 
     const stack = document.createElement('div');
-    stack.className = 'space-y-1.5 flex-1 min-w-0';
-    dayPautas.forEach(p => stack.appendChild(buildCalendarCard(p, isPastDay, editable)));
+    stack.className = 'cal-stack';
+    dayPautas.slice(0, visible).forEach(p => stack.appendChild(buildCalendarCard(p, isPastDay, editable, 'grid')));
     cell.appendChild(stack);
+
+    const sum = document.createElement('div');
+    sum.className = `cal-summary${dayPautas.length ? '' : ' is-empty'}`;
+    if (dayPautas.length) {
+      const extra = dayPautas.length - Math.min(visible, dayPautas.length);
+      sum.innerHTML = `
+        <span class="cal-dots ${dayPautas.length > 14 ? 'is-many' : ''}" aria-hidden="true">${dayPautas.map(p => `<span class="cal-dot" style="background:${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotHex}"></span>`).join('')}</span>
+        <button type="button" class="cal-more" onclick="selectCalendarDay('${isoDate}')" aria-expanded="${isSel}" aria-label="${isSel ? 'Mostrar menos' : 'Mostrar mais'}: ${dayPautas.length} pauta(s) em ${formatDateBR(isoDate)}" data-tip="${isSel ? 'Mostrar menos' : `Mostrar todas (${dayPautas.length})`}">
+          <span>${extra > 0 ? `+${extra}` : dayPautas.length}</span><i class="fa-solid ${isSel ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
+        </button>`;
+    }
+    cell.appendChild(sum);
     frag.appendChild(cell);
   }
   grid.appendChild(frag);
+  renderDayPanel(selectedDayISO, tISO, holidays, editable, true);
+}
+
+// Escolhe (ou recolhe) o dia: a lista completa aparece logo abaixo da grade, sem mexer nas linhas
+function selectCalendarDay(iso) {
+  const isMobile = window.matchMedia('(max-width: 767px)').matches;
+  selectedDayISO = (!isMobile && selectedDayISO === iso) ? null : iso;
+  renderCalendar();
+  if (selectedDayISO && !isMobile) {
+    const panel = $('calendarDayPanel');
+    const r = panel.getBoundingClientRect();
+    if (r.top > window.innerHeight - 80) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 // ---------------------------------------------------------------- formato do calendário
@@ -1145,31 +1271,38 @@ function renderMiniMonth(grid, tISO, holidays, editable, firstDayWeekday, daysIn
     const items = state.pautas.filter(p => p.data === dISO && matchesSearchAndFilter(p)).sort(sortByPriority);
     const dow = i % 7;
     cell.className = `mini-day${dISO === tISO ? ' is-today' : ''}${dISO === selectedDayISO ? ' is-selected' : ''}${dISO < tISO ? ' is-past' : ''}${dow === 0 || dow === 6 ? ' is-weekend' : ''}`;
-    cell.setAttribute('aria-label', `${d} de ${MONTH_NAMES[currentMonth]}${items.length ? `, ${items.length} pauta(s)` : ''}${holidays[dISO] ? `, ${holidays[dISO]}` : ''}`);
+    cell.setAttribute('aria-label', `${d} de ${MONTH_NAMES[currentMonth]}${items.length ? `, ${items.length} pauta(s)` : ''}${holidays[dISO] ? `, ${holidayLabel(holidays[dISO])}` : ''}`);
     cell.setAttribute('aria-pressed', String(dISO === selectedDayISO));
-    const dots = items.slice(0, 3).map(p => `<span class="mini-dot ${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotClass}"></span>`).join('');
-    cell.innerHTML = `<span class="mini-num">${d}</span><span class="mini-dots">${dots}${items.length > 3 ? '<span class="mini-more">+</span>' : ''}${holidays[dISO] && !items.length ? '<span class="mini-dot mini-holiday"></span>' : ''}</span>`;
-    cell.onclick = () => { selectedDayISO = dISO; renderCalendar(); };
+    const dots = items.map(p => `<span class="mini-dot ${(STATUS_META[p.status] || STATUS_META['A Fazer']).dotClass}"></span>`).join('');
+    const hol = holidays[dISO];
+    cell.innerHTML = `<span class="mini-num">${d}</span>${hol ? `<span class="mini-hol mini-hol-${hol.tipo === 'facultativo' ? 'facultativo' : 'feriado'}" aria-hidden="true"></span>` : ''}<span class="mini-dots ${items.length > 6 ? 'is-many' : ''}">${dots}</span>`;
+    cell.onclick = () => selectCalendarDay(dISO);
     frag.appendChild(cell);
   }
   grid.appendChild(frag);
   renderDayPanel(selectedDayISO, tISO, holidays, editable);
 }
 
-function renderDayPanel(dISO, tISO, holidays, editable) {
+function renderDayPanel(dISO, tISO, holidays, editable, desktop = false) {
   const panel = $('calendarDayPanel');
+  if (!dISO) { panel.innerHTML = desktop ? `<p class="day-panel-hint"><i class="fa-regular fa-hand-pointer mr-1"></i>Clique em um dia (ou na seta da caixa de resumo) para ver todas as pautas dele aqui.</p>` : ''; return; }
   const [y, m, d] = dISO.split('-').map(Number);
   const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(y, m - 1, d).getDay()];
   const items = state.pautas.filter(p => p.data === dISO && matchesSearchAndFilter(p)).sort(sortByPriority);
+  const hol = holidays[dISO];
   panel.innerHTML = `
     <div class="day-panel-head">
-      <div><p class="day-panel-title">${wd}, ${d} de ${MONTH_NAMES[m - 1].toLowerCase()}</p>
-        ${holidays[dISO] ? `<p class="text-[11px] font-bold text-amber-700"><i class="fa-regular fa-calendar-check mr-1"></i>${escapeHTML(holidays[dISO])}</p>` : ''}</div>
-      ${editable ? `<button type="button" onclick="openPautaModal(null, '${dISO}')" class="btn-primary h-8 px-3 text-xs"><i class="fa-solid fa-plus text-[10px]"></i> Pauta</button>` : ''}
+      <div class="min-w-0"><p class="day-panel-title"><span class="day-panel-sel">Dia selecionado</span>${wd}, ${d} de ${MONTH_NAMES[m - 1].toLowerCase()} de ${y}</p>
+        ${hol ? `<p class="text-[11px] font-bold ${hol.tipo === 'facultativo' ? 'text-slate-600' : 'text-amber-700'}"><i class="fa-regular ${hol.tipo === 'facultativo' ? 'fa-calendar-minus' : 'fa-calendar-check'} mr-1"></i>${escapeHTML(holidayLabel(hol))}</p>` : ''}
+        <p class="text-[11px] text-cohab-medium">${items.length ? `${items.length} pauta(s)` : 'Nenhuma pauta'}</p></div>
+      <div class="flex items-center gap-2 shrink-0">
+        ${editable ? `<button type="button" onclick="openPautaModal(null, '${dISO}')" class="btn-primary h-8 px-3 text-xs"><i class="fa-solid fa-plus text-[10px]"></i> Pauta</button>` : ''}
+        ${desktop ? `<button type="button" onclick="selectCalendarDay('${dISO}')" class="h-8 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-xs font-bold inline-flex items-center gap-1.5" aria-label="Mostrar menos: recolher a lista do dia"><i class="fa-solid fa-chevron-up text-[10px]"></i> Mostrar menos</button>` : ''}
+      </div>
     </div>
-    <div class="space-y-2 p-3" data-day-stack>${items.length ? '' : `<p class="text-xs text-cohab-medium text-center py-3">${dISO === tISO ? 'Nada marcado para hoje.' : 'Nada marcado neste dia.'}</p>`}</div>`;
+    <div class="day-panel-list p-3" data-day-stack>${items.length ? '' : `<p class="text-xs text-cohab-medium text-center py-3">${dISO === tISO ? 'Nada marcado para hoje.' : 'Nada marcado neste dia.'}</p>`}</div>`;
   const stack = panel.querySelector('[data-day-stack]');
-  items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable)));
+  items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable, 'full')));
 }
 
 // Agenda do celular: lista contínua de meses, com "carregar anterior/próximo"
@@ -1203,8 +1336,8 @@ function renderAgendaMonth(y, m, tISO, editable) {
       </div>
       <div class="flex-1 min-w-0 space-y-2" data-agenda-stack></div>`;
     const stack = row.querySelector('[data-agenda-stack]');
-    if (holidays[iso]) stack.insertAdjacentHTML('beforeend', `<div class="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800"><i class="fa-regular fa-calendar-check mr-1"></i>${escapeHTML(holidays[iso])}</div>`);
-    items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable)));
+    if (holidays[iso]) stack.insertAdjacentHTML('beforeend', holidayBadge(holidays[iso], 'hol-badge-lg'));
+    items.forEach(p => stack.appendChild(buildCalendarCard(p, false, editable, 'full')));
     section.appendChild(row);
   }
   if (!rows && editable) {
@@ -1270,17 +1403,20 @@ function loadAgendaMonth(dir) {
   }
 }
 
-function buildCalendarCard(pauta, isPastDay, editable) {
+// mode: 'grid' (cartão compacto de altura fixa, título em uma linha) | 'full' (lista do dia, título completo)
+function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   const statusInfo = STATUS_META[pauta.status] || STATUS_META['A Fazer'];
   const isPublished = pauta.status === 'Publicado';
   const assignees = normalizeAssignees(pauta.responsavel);
+  const compact = mode === 'grid';
 
   const card = document.createElement('div');
   card.setAttribute('data-pauta-card', pauta.id);
   card.tabIndex = 0;
+  if (compact) { card.setAttribute('data-tip', pauta.titulo); card.setAttribute('aria-label', `${pauta.titulo}, ${pauta.status}`); }
   card.onclick = (e) => { if (!e.target.closest('[data-dropdown-root]')) openPautaModal(pauta.id); };
   card.onkeydown = (e) => { if (e.key === 'Enter') openPautaModal(pauta.id); };
-  card.className = `w-full rounded-lg border border-l-4 ${statusInfo.borderClass} p-1.5 xl:p-2 shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
+  card.className = `${compact ? 'cal-card' : 'w-full p-2.5'} rounded-lg border border-l-4 ${statusInfo.borderClass} shadow-2xs transition cursor-pointer min-w-0 focus:outline-none focus:ring-2 focus:ring-cohab-terracotta/40 ${
     isPastDay ? 'bg-cohab-pastCard border-cohab-border hover:bg-surface' : 'bg-surface border-cohab-border hover:shadow-sm'}`;
 
   const statusOptionsHTML = Object.keys(STATUS_META).map(st => `
@@ -1292,28 +1428,43 @@ function buildCalendarCard(pauta, isPastDay, editable) {
   const primaryInitials = assignees.length ? getPersonInitials(assignees[0]) : '—';
   const extra = assignees.length > 1 ? ` +${assignees.length - 1}` : '';
   const assigneeTitle = assignees.length ? `Responsáveis: ${assignees.join(', ')}` : 'Sem designação';
+  const canais = CanaisCohab.normalizar(pauta.canais);
 
   const statusControl = editable ? `
-    <div class="relative flex items-center min-w-[4.25rem] xl:min-w-[5.75rem] grow shrink basis-0 md:basis-full lg:basis-0" data-dropdown-root>
-      <button type="button" onclick="toggleCustomDropdown('statusMenu-${pauta.id}', event)"
-        class="w-full h-5 xl:h-6 inline-flex items-center justify-between gap-1 text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 xl:px-2 border ${statusInfo.badgeClass} hover:border-cohab-graphite/40 transition min-w-0">
+    <div class="relative flex items-center min-w-0 ${compact ? 'cal-card-status' : 'min-w-[5.75rem]'}" data-dropdown-root>
+      <button type="button" onclick="toggleCustomDropdown('statusMenu-${pauta.id}-${mode}', event)" aria-label="Status: ${escapeHTML(pauta.status)}. Alterar"
+        class="w-full ${compact ? 'h-5' : 'h-6'} inline-flex items-center justify-between gap-1 text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} hover:border-cohab-graphite/40 transition min-w-0">
         <span class="truncate leading-none">${escapeHTML(pauta.status)}</span>
-        <span class="inline-flex md:hidden lg:inline-flex shrink-0"><i class="fa-solid fa-chevron-down text-[6.5px] xl:text-[7px] text-cohab-medium"></i></span>
+        <i class="fa-solid fa-chevron-down text-[6.5px] text-cohab-medium shrink-0"></i>
       </button>
-      <div id="statusMenu-${pauta.id}" data-dropdown-menu class="hidden absolute left-0 bottom-full mb-1 w-32 bg-surface border border-cohab-border rounded-lg shadow-lg py-1 z-30">${statusOptionsHTML}</div>
+      <div id="statusMenu-${pauta.id}-${mode}" data-dropdown-menu class="hidden absolute left-0 bottom-full mb-1 w-32 bg-surface border border-cohab-border rounded-lg shadow-lg py-1 z-30">${statusOptionsHTML}</div>
     </div>` : `
-    <span class="flex-1 min-w-[4.25rem] xl:min-w-[5.75rem] h-5 xl:h-6 inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
+    <span class="${compact ? 'cal-card-status h-5' : 'h-6'} inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
 
+  const endIcons = `
+      <span data-tip="${escapeHTML(assigneeTitle)}" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} px-1 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
+      ${isPublished ? `<span data-tip="Conteúdo publicado" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center">${priorityIcon(pauta.nivel)}</span>`}`;
+
+  if (compact) {
+    card.innerHTML = `
+      <p class="cal-card-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
+      <div class="cal-card-foot">
+        ${statusControl}
+        ${canais.length ? `<span class="cal-card-canais">${canais.slice(0, 2).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 2 ? `<span class="text-[9px] font-bold text-cohab-medium">+${canais.length - 2}</span>` : ''}</span>` : ''}
+        <span class="ml-auto inline-flex items-center gap-1 shrink-0">${endIcons}</span>
+      </div>`;
+    return card;
+  }
   card.innerHTML = `
-    <p class="text-[10.5px] xl:text-[11.5px] font-bold leading-snug line-clamp-2 break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" title="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
-    ${pauta.editoria ? `<p class="mt-0.5 xl:mt-1 text-[9.5px] xl:text-[10px] font-semibold text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria)}</span></p>` : ''}
-    ${pauta.formato ? `<p class="mt-0.5 text-[9.5px] xl:text-[10px] text-cohab-medium truncate flex items-center gap-1 leading-tight"><i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span></p>` : ''}
-    <div class="mt-1 xl:mt-1.5 pt-1 xl:pt-1.5 border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex flex-wrap items-center justify-between gap-1 w-full min-w-0">
+    <p class="text-[12px] font-bold leading-snug break-words ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</p>
+    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-cohab-medium">
+      ${pauta.editoria ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
+      ${pauta.formato ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
+      ${canais.length ? `<span class="inline-flex flex-wrap items-center gap-1">${canais.map(id => CanaisCohab.selo(id)).join('')}</span>` : ''}
+    </div>
+    <div class="mt-2 pt-2 border-t border-cohab-border/70 flex flex-wrap items-center justify-between gap-1.5 w-full min-w-0">
       ${statusControl}
-      <div class="flex flex-wrap items-center justify-end gap-1 ml-auto min-w-0 max-w-full">
-        <span data-tip="${escapeHTML(assigneeTitle)}" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] xl:text-[9.5px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
-        ${isPublished ? `<span data-tip="Conteúdo publicado" class="h-5 xl:h-6 min-w-5 xl:min-w-6 px-1.5 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="h-5 xl:h-6 min-w-5 xl:min-w-6 inline-flex items-center justify-center">${priorityIcon(pauta.nivel)}</span>`}
-      </div>
+      <div class="flex items-center gap-1 ml-auto">${endIcons}</div>
     </div>`;
   return card;
 }
@@ -1327,19 +1478,36 @@ function orderedActive() {
     .sort((a, b) => prioWeight(b) - prioWeight(a) || a.data.localeCompare(b.data) || (a.prioridade || 999) - (b.prioridade || 999));
 }
 
-async function quickChangePriority(id, nivel) {
-  closeAllDropdowns();
-  if (!can.edit() || !PRIORITY_META[nivel]) return;
-  const pauta = state.pautas.find(p => p.id === id);
-  if (!pauta || pauta.nivel === nivel) return;
-  const previous = pauta.nivel;
-  pauta.nivel = nivel;
-  renderAll();
-  const res = await dbRun(sb.from('pautas').update({ nivel }).eq('id', id).select('id').single(), `Prioridade: ${PRIORITY_META[nivel].label}.`);
-  if (!res.ok) { pauta.nivel = previous; renderAll(); }
-}
-
 function setHierarchyFilter(f) { state.hierarchyFilter = f; renderHierarchy(); }
+
+function togglePrioConfig() {
+  const box = $('prioConfigBox');
+  const open = box.classList.contains('hidden');
+  box.classList.toggle('hidden', !open);
+  $('prioConfigBtn').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const edit = can.admin();
+  box.innerHTML = `<form id="prioConfigForm" class="rounded-2xl border border-cohab-border bg-cohab-bg/50 p-4 space-y-3" novalidate>
+    <p class="text-xs text-cohab-medium">A prioridade é calculada pelos dias que faltam até a data prevista. Pautas atrasadas ficam como urgentes. A classificação quente/fria é só uma categoria editorial e não muda a prioridade.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      ${[['urgente_ate', 'Urgente: até (dias)'], ['alta_ate', 'Alta: até (dias)'], ['media_ate', 'Média: até (dias)']].map(([k, l]) => `
+        <div><label for="pc_${k}" class="label-caps">${l}</label><input id="pc_${k}" type="number" min="0" max="180" step="1" class="input-base bg-surface" value="${prioConfig[k]}" ${edit ? '' : 'disabled'} /></div>`).join('')}
+    </div>
+    <p class="text-[11px] text-cohab-medium">Acima do limite da média, a pauta fica com prioridade baixa. Faixas iniciais propostas para validação da Ascom: 1, 3 e 7 dias.</p>
+    ${edit ? '<div class="flex justify-end"><button type="submit" class="btn-primary h-9 px-4 text-xs"><i class="fa-regular fa-floppy-disk"></i> Salvar faixas</button></div>' : '<p class="text-[11px] text-cohab-medium"><i class="fa-solid fa-shield-halved mr-1"></i>Só administradores com verificação em 2 etapas alteram as faixas.</p>'}
+  </form>`;
+  $('prioConfigForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const v = { urgente_ate: +$('pc_urgente_ate').value, alta_ate: +$('pc_alta_ate').value, media_ate: +$('pc_media_ate').value };
+    if (![v.urgente_ate, v.alta_ate, v.media_ate].every(Number.isInteger) || !(v.urgente_ate >= 0 && v.urgente_ate < v.alta_ate && v.alta_ate < v.media_ate && v.media_ate <= 180)) {
+      showToast('Use números inteiros em ordem crescente: urgente < alta < média.', 'error'); return;
+    }
+    const btn = ev.submitter; setButtonLoading(btn, true, 'Salvando…');
+    const res = await dbRun(sb.from('config_prioridade').update(v).eq('id', 1).select().single(), 'Faixas de prioridade salvas.');
+    setButtonLoading(btn, false);
+    if (res.ok) { prioConfig = { ...PRIO_DEFAULT, ...v }; renderAll(); }
+  });
+}
 
 function renderHierarchy() {
   const list = $('hierarchyList');
@@ -1371,12 +1539,13 @@ function renderHierarchy() {
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</h4>
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${overdue ? 'bg-red-50 text-red-700 border-red-200' : 'text-cohab-medium bg-cohab-bg border-cohab-border'}"><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(pauta.data)}${overdue ? ' • atrasada' : ''}</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${overdue ? 'bg-red-50 text-red-700 border-red-200' : 'text-cohab-medium bg-cohab-bg border-cohab-border'}"><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(pauta.data)}</span>
             ${assigneesLabel ? `<span class="text-[11px] font-bold text-cohab-graphite bg-cohab-bg px-2 py-0.5 rounded-md border border-cohab-border inline-flex items-center gap-1"><i class="fa-solid fa-users text-[9px] text-cohab-terracotta"></i>${escapeHTML(assigneesLabel)}</span>` : ''}
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-3 text-xs text-cohab-medium">
             ${pauta.editoria ? `<span><i class="fa-solid fa-tag text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
             ${pauta.formato ? `<span><i class="fa-solid fa-clapperboard text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.formato)}</span>` : ''}
+            ${canaisInline(pauta.canais)}
           </div>
           ${pauta.descricao ? `<p class="mt-1.5 text-xs text-cohab-medium leading-relaxed line-clamp-2">${escapeHTML(pauta.descricao)}</p>` : ''}
         </div>
@@ -1391,15 +1560,7 @@ function renderHierarchy() {
             ${Object.keys(STATUS_META).map(st => `<button type="button" onclick="quickChangeStatus('${pauta.id}', '${st}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${pauta.status === st ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full ${STATUS_META[st].dotClass}"></span>${st}</button>`).join('')}
           </div>
         </div>` : `<span class="h-8 inline-flex items-center gap-2 rounded-xl px-3 border ${statusInfo.badgeClass} text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${statusInfo.dotClass}"></span>${escapeHTML(pauta.status)}</span>`}
-        ${editable ? `
-        <div class="relative flex items-center" data-dropdown-root>
-          <button type="button" onclick="toggleCustomDropdown('prioLevelMenu-${pauta.id}', event)" aria-label="Alterar prioridade" class="h-8 inline-flex items-center gap-1 rounded-xl hover:opacity-90 transition">
-            ${priorityTag(pauta.nivel, 'md').replace('</span>', ' <i class="fa-solid fa-chevron-down text-[8px] opacity-80"></i></span>')}
-          </button>
-          <div id="prioLevelMenu-${pauta.id}" data-dropdown-menu class="hidden absolute right-0 top-full mt-1 w-36 bg-surface border border-cohab-border rounded-xl shadow-lg py-1 z-30">
-            ${[...PRIORITY_KEYS].reverse().map(k => `<button type="button" onclick="quickChangePriority('${pauta.id}', '${k}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${prioOf(pauta) === k ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-4 inline-flex justify-center">${priorityIcon(k)}</span>${PRIORITY_META[k].label}</button>`).join('')}
-          </div>
-        </div>` : priorityTag(pauta.nivel, 'md')}
+        <span class="inline-flex items-center gap-1.5">${priorityTag(pauta.nivel, 'md')}<span class="text-[11px] font-semibold ${overdue ? 'text-red-700' : 'text-cohab-medium'}">${prazoTexto(pauta.data)}</span></span>
         <button type="button" onclick="openPautaModal('${pauta.id}')" class="h-8 px-3 rounded-xl bg-cohab-bg hover:bg-cohab-border/70 text-cohab-graphite text-xs font-bold border border-cohab-border transition inline-flex items-center gap-1.5">
           <i class="fa-solid ${editable ? 'fa-pen' : 'fa-eye'}"></i> ${editable ? 'Editar' : 'Ver'}
         </button>
@@ -1463,6 +1624,7 @@ function renderCompleted() {
             ${pauta.editoria ? `<span><i class="fa-solid fa-tag text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
             ${pauta.formato ? `<span><i class="fa-solid fa-clapperboard text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.formato)}</span>` : ''}
             ${pauta.responsavel.length ? `<span><i class="fa-solid fa-users text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.responsavel.join(', '))}</span>` : ''}
+            ${canaisInline(pauta.canais)}
           </div>
         </div>
       </div>
@@ -1499,6 +1661,8 @@ function renderSuggestions() {
         <div class="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-cohab-medium">
           ${sug.editoria ? `<span><i class="fa-solid fa-tag text-cohab-graphite/70 mr-1"></i>${escapeHTML(sug.editoria)}</span>` : ''}
           ${sug.formato ? `<span><i class="fa-solid fa-clapperboard text-cohab-graphite/70 mr-1"></i>${escapeHTML(sug.formato)}</span>` : ''}
+          ${canaisInline(sug.canais)}
+          ${sug.origem_pauta_id ? '<span class="text-[11px] font-semibold"><i class="fa-regular fa-calendar-xmark mr-1"></i>veio do calendário</span>' : sug.origem_resposta_id ? '<span class="text-[11px] font-semibold"><i class="fa-solid fa-inbox mr-1"></i>veio de um formulário</span>' : ''}
         </div>
         ${sug.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed">${escapeHTML(sug.descricao)}</p>` : ''}
       </div>
@@ -1551,6 +1715,7 @@ function promoteSuggestionToPauta(sugId) {
   setFormatoSelectValue('pautaFormato', sug.formato || '');
   renderEditoriaOptions(sug.editoria || 'Serviços');
   $('pautaDescricao').value = sug.descricao || '';
+  renderCanaisChoices(Array.isArray(sug.canais) ? sug.canais : []);
   requestAnimationFrame(() => autoGrow($('pautaDescricao')));
   const radio = document.querySelector(`input[name="pautaTipo"][value="${sug.tipo}"]`);
   if (radio) radio.checked = true;
@@ -1624,11 +1789,66 @@ function setFormatoSelectValue(selectId, value) {
 // LOG
 // =============================================================================
 const LOG_ICONS = {
-  'CRIAÇÃO': 'fa-plus', 'EDIÇÃO': 'fa-pen', 'EXCLUSÃO': 'fa-trash-can', 'STATUS': 'fa-arrows-rotate',
+  'CRIAÇÃO': 'fa-plus', 'EDIÇÃO': 'fa-pen', 'EXCLUSÃO': 'fa-trash-can', 'RESTAURAÇÃO': 'fa-trash-arrow-up', 'STATUS': 'fa-arrows-rotate',
   'HIERARQUIA': 'fa-layer-group', 'SUGESTÃO': 'fa-lightbulb', 'NOTA': 'fa-pen-clip', 'USUÁRIO': 'fa-user-shield', 'ACESSO': 'fa-right-to-bracket'
 };
 
+let logView = 'historico';
+let trashItems = null;
+function setLogView(v) {
+  logView = v === 'lixeira' ? 'lixeira' : 'historico';
+  renderLogs();
+  if (logView === 'lixeira') loadTrash();
+}
+async function loadTrash() {
+  const { data, error } = await sb.rpc('pautas_lixeira');
+  if (error) { showToast(translateError(error), 'error'); trashItems = []; }
+  else trashItems = data || [];
+  if (currentTab === 'logs') renderTrash();
+}
+function renderTrash() {
+  const box = $('trashContainer');
+  const n = (trashItems || []).length;
+  const badge = $('trashCount'); if (badge) { badge.textContent = String(n); badge.classList.toggle('hidden', !n); }
+  if (!box || logView !== 'lixeira') return;
+  if (trashItems === null) { box.innerHTML = '<p class="p-6 text-center text-xs text-cohab-medium"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Carregando…</p>'; return; }
+  if (!n) { box.innerHTML = emptyState('fa-trash-can', 'A lixeira está vazia.', 'Pautas excluídas aparecem aqui e podem ser restauradas por quem as criou.'); return; }
+  box.innerHTML = trashItems.map(t => `
+    <div class="p-3 rounded-xl border border-cohab-border bg-cohab-bg/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      <div class="min-w-0">
+        <p class="font-extrabold text-sm text-cohab-graphiteDark break-words">${escapeHTML(t.titulo)}</p>
+        <p class="mt-0.5 text-cohab-medium flex flex-wrap gap-x-3 gap-y-0.5">
+          <span><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(t.data)}</span>
+          <span><i class="fa-regular fa-user mr-1"></i>Dona/dono: <strong class="text-cohab-graphite">${escapeHTML(t.criado_por_nome || '—')}</strong></span>
+          <span><i class="fa-regular fa-trash-can mr-1"></i>${t.delete_motivo === 'Movida para Sugestões' ? 'Movida para Sugestões' : 'Excluída'} por ${escapeHTML(t.deleted_by_nome || '—')} em ${formatDateTimeBR(t.deleted_at)}</span>
+          ${t.delete_motivo && t.delete_motivo !== 'Movida para Sugestões' ? `<span>Motivo: ${escapeHTML(t.delete_motivo)}</span>` : ''}
+        </p>
+      </div>
+      ${t.pode_restaurar
+        ? `<button type="button" onclick="restorePauta('${t.id}', this)" class="btn-dark h-8 px-3 text-xs shrink-0"><i class="fa-solid fa-trash-arrow-up"></i> Restaurar</button>`
+        : `<span class="text-[11px] text-cohab-medium shrink-0"><i class="fa-solid fa-lock mr-1"></i>Só ${escapeHTML(t.criado_por_nome || 'quem criou')} pode restaurar</span>`}
+    </div>`).join('');
+}
+async function restorePauta(id, btn) {
+  const t = (trashItems || []).find(x => x.id === id);
+  setButtonLoading(btn, true, 'Restaurando…');
+  const res = await dbRun(sb.rpc('pauta_restaurar', { p_id: id }), 'Pauta restaurada no calendário.');
+  setButtonLoading(btn, false);
+  if (!res.ok) { loadTrash(); return; }
+  trashItems = (trashItems || []).filter(x => x.id !== id);
+  await loadAll();
+  if (t?.data) { const [y, m] = t.data.split('-').map(Number); currentYear = y; currentMonth = m - 1; }
+  renderTrash();
+}
+
 function renderLogs() {
+  document.querySelectorAll('[data-log-view]').forEach(b => { const on = b.dataset.logView === logView; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+  $('logsContainer').classList.toggle('hidden', logView !== 'historico');
+  $('trashContainer').classList.toggle('hidden', logView !== 'lixeira');
+  $('logFilterAction').classList.toggle('hidden', logView !== 'historico');
+  $('manualLogForm')?.classList.toggle('lixeira-hidden', logView !== 'historico');
+  if (logView === 'lixeira') { renderTrash(); return; }
+  if (trashItems === null) loadTrash();
   const container = $('logsContainer');
   const filter = $('logFilterAction').value;
   container.innerHTML = '';
@@ -1666,38 +1886,54 @@ async function addManualLogNote(event) {
 // =============================================================================
 // MODAL DE PAUTA
 // =============================================================================
-function renderPriorityChoices() {
-  const group = $('pautaNivelGroup');
-  if (!group || group.childElementCount) return;
-  group.innerHTML = PRIORITY_KEYS.map(k => `
-    <label class="cursor-pointer min-w-0" data-tip="Prioridade ${PRIORITY_META[k].label.toLowerCase()}">
-      <input type="radio" name="pautaNivel" value="${k}" class="peer sr-only" />
-      <div class="choice-chip prio-chip prio-chip-${k}">${priorityIcon(k).replace(/ data-tip="[^"]*"/, '')}<span class="truncate">${PRIORITY_META[k].label}</span></div>
+// Prioridade do formulário: só leitura, calculada pela data prevista
+function updateModalPriority() {
+  const box = $('pautaNivelAuto');
+  if (!box) return;
+  const iso = $('pautaData').value;
+  if (!iso) { box.innerHTML = '<span class="text-xs text-cohab-medium">Escolha a data prevista para calcular.</span>'; return; }
+  const k = nivelPorData(iso);
+  box.innerHTML = `${priorityTag(k, 'md')}<span class="text-xs font-semibold text-cohab-graphite">${prazoTexto(iso)}</span><span class="text-[11px] text-cohab-medium w-full">${faixasTexto()}</span>`;
+}
+function setModalPriority() { updateModalPriority(); } // compatibilidade com o módulo de respostas
+
+// Canais de destino no formulário
+function renderCanaisChoices(selecionados = []) {
+  const group = $('pautaCanaisGroup');
+  if (!group) return;
+  const sel = new Set(selecionados);
+  const extras = selecionados.filter(id => !CanaisCohab.LISTA.some(c => c.id === id));
+  group.innerHTML = [...CanaisCohab.LISTA, ...extras.map(id => CanaisCohab.info(id))].map(c => `
+    <label class="canal-chip" style="--canal:${c.cor}">
+      <input type="checkbox" name="pautaCanal" value="${escapeHTML(c.id)}" class="sr-only peer" ${sel.has(c.id) ? 'checked' : ''} />
+      <span class="canal-chip-box"><i class="${c.icone}" aria-hidden="true"></i><span>${escapeHTML(c.nome)}</span></span>
     </label>`).join('');
 }
-
-function setModalPriority(nivel) {
-  renderPriorityChoices();
-  const r = document.querySelector(`input[name="pautaNivel"][value="${PRIORITY_META[nivel] ? nivel : 'media'}"]`);
-  if (r) r.checked = true;
-}
+const getModalCanais = () => [...document.querySelectorAll('input[name="pautaCanal"]:checked')].map(i => i.value);
+const canaisInline = (lista) => (lista && lista.length) ? `<span class="inline-flex items-center gap-1.5">${CanaisCohab.normalizar(lista).map(id => CanaisCohab.icone(id)).join('')}</span>` : '';
 
 function renderPriorityLegend() {
   const el = $('legendMenu');
-  if (!el || el.childElementCount) return;
+  if (!el) return;
   const row = (icon, text, hint = '') => `<li class="flex items-center gap-2"><span class="w-4 inline-flex justify-center shrink-0">${icon}</span><span class="font-semibold text-cohab-graphite">${text}</span>${hint ? `<span class="text-cohab-medium ml-auto">${hint}</span>` : ''}</li>`;
   const noTip = (html) => html.replace(/ data-tip="[^"]*"/, '');
   el.innerHTML = `
     <p class="legend-title">Prioridade</p>
-    <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), PRIORITY_META[k].label)).join('')}</ul>
+    <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), PRIORITY_META[k].label, { urgente: `até ${prioConfig.urgente_ate} dia(s)`, alta: `até ${prioConfig.alta_ate} dias`, media: `até ${prioConfig.media_ate} dias`, baixa: `+${prioConfig.media_ate} dias` }[k])).join('')}</ul>
+    <p class="text-cohab-medium">Calculada pelos dias até a data prevista. A classificação quente/fria não muda a prioridade.</p>
     <p class="legend-title">Classificação</p>
     <ul class="space-y-1.5">
-      ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'gancho imediato')}
-      ${row('<i class="fa-regular fa-snowflake cold-icon"></i>', 'Pauta fria', 'sem urgência')}
+      ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'categoria editorial')}
+      ${row('<i class="fa-regular fa-snowflake cold-icon"></i>', 'Pauta fria', 'categoria editorial')}
     </ul>
     <p class="legend-title">Status <span class="font-semibold normal-case tracking-normal text-cohab-medium">(barra lateral do card)</span></p>
     <ul class="grid grid-cols-2 gap-1.5">${Object.keys(STATUS_META).map(st => `<li class="flex items-center gap-2"><span class="w-1 h-3.5 rounded-sm ${STATUS_META[st].dotClass} shrink-0"></span><span class="font-semibold text-cohab-graphite">${st}</span></li>`).join('')}</ul>
-    <p class="md:hidden text-cohab-medium">Na grade do mês, cada pontinho é uma pauta na cor do status; o anel <span class="mini-dot mini-holiday inline-block align-middle"></span> indica feriado.</p>
+    <p class="legend-title">Feriados</p>
+    <ul class="space-y-1.5">
+      ${row('<span class="hol-key hol-key-feriado"></span>', 'Feriado', 'sem expediente')}
+      ${row('<span class="hol-key hol-key-facultativo"></span>', 'Ponto facultativo', 'governo de MG')}
+    </ul>
+    <p class="text-cohab-medium">Cada pontinho na caixa do dia é uma pauta, na cor do status.</p>
     <p class="pt-2 border-t border-cohab-border text-cohab-medium"><i class="fa-regular fa-hand-pointer mr-1"></i>Passe o mouse (ou toque) sobre um ícone para ver o que ele significa.</p>`;
 }
 
@@ -1782,6 +2018,7 @@ function selectModalStatus(statusVal) {
   $('pautaStatus').value = statusVal;
   document.querySelectorAll('.modal-status-btn').forEach(btn => btn.classList.toggle('selected', btn.dataset.statusVal === statusVal));
   $('pautaNivelRow').classList.toggle('hidden', statusVal === 'Publicado');
+  updateModalPriority();
 }
 
 function renderAssigneeOptions() {
@@ -1844,7 +2081,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaId').value = pauta.id;
     $('pautaTitulo').value = pauta.titulo;
     $('pautaData').value = pauta.data;
-    setModalPriority(prioOf(pauta));
+    renderCanaisChoices(pauta.canais);
     selectModalStatus(pauta.status);
     modalAssignees = [...pauta.responsavel];
     setFormatoSelectValue('pautaFormato', pauta.formato || '');
@@ -1855,20 +2092,21 @@ function openPautaModal(pautaId = null, prefillDate = null) {
 
     const by = (id) => state.profiles.find(p => p.id === id)?.nome;
     const parts = [];
-    if (pauta.created_at) parts.push(`Criada por ${by(pauta.created_by) || '—'} em ${formatDateTimeBR(pauta.created_at)}`);
+    if (pauta.created_at) parts.push(`Criada por ${by(pauta.created_by) || pauta.criado_por_nome || '—'} em ${formatDateTimeBR(pauta.created_at)}`);
     if (pauta.updated_at && pauta.updated_at !== pauta.created_at) parts.push(`Última edição: ${by(pauta.updated_by) || '—'} em ${formatDateTimeBR(pauta.updated_at)}`);
     if (parts.length) { meta.textContent = parts.join(' • '); meta.classList.remove('hidden'); }
 
-    const delBtn = $('deletePautaBtn');
-    delBtn.classList.toggle('hidden', !can.admin());
-    delBtn.classList.toggle('inline-flex', can.admin());
+    ['deletePautaBtn', 'movePautaSugBtn'].forEach(bid => {
+      $(bid).classList.toggle('hidden', !editable);
+      $(bid).classList.toggle('inline-flex', editable);
+    });
   } else {
     $('modalTitle').textContent = 'Nova Pauta';
     $('pautaId').value = '';
     $('pautaTitulo').value = '';
     $('pautaData').value = prefillDate || (currentYear === new Date().getFullYear() && currentMonth === new Date().getMonth()
       ? todayISO() : `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`);
-    setModalPriority('media');
+    renderCanaisChoices([]);
     selectModalStatus('A Fazer');
     modalAssignees = state.profile?.nome ? [state.profile.nome] : [];
     setFormatoSelectValue('pautaFormato', '');
@@ -1876,8 +2114,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaDescricao').value = '';
     const radio = document.querySelector('input[name="pautaTipo"][value="FRIA"]');
     if (radio) radio.checked = true;
-    $('deletePautaBtn').classList.add('hidden');
-    $('deletePautaBtn').classList.remove('inline-flex');
+    ['deletePautaBtn', 'movePautaSugBtn'].forEach(bid => { $(bid).classList.add('hidden'); $(bid).classList.remove('inline-flex'); });
   }
 
   $('pautaFieldset').disabled = !editable;
@@ -1888,7 +2125,8 @@ function openPautaModal(pautaId = null, prefillDate = null) {
   renderModalAssigneesList();
   openModal('pautaModal');
   requestAnimationFrame(() => autoGrow($('pautaDescricao')));
-  if (editable) setTimeout(() => $('pautaTitulo').focus(), 60);
+  updateModalPriority();
+  if (editable) setTimeout(() => (pautaId ? $('pautaTitulo') : document.querySelector('input[name="pautaCanal"]'))?.focus(), 60);
 }
 
 function closePautaModal() { closeModal('pautaModal'); }
@@ -1904,9 +2142,9 @@ async function savePauta(event) {
   if (!titulo || !data) { showToast('Preencha título e data.', 'error'); return; }
 
   const tipo = document.querySelector('input[name="pautaTipo"]:checked')?.value || 'FRIA';
-  const nivel = document.querySelector('input[name="pautaNivel"]:checked')?.value;
-  if (!PRIORITY_META[nivel]) { showToast('Selecione a prioridade.', 'error'); return; }
+  const nivel = nivelPorData(data); // automática (o banco recalcula do mesmo jeito)
   const status = $('pautaStatus').value;
+  const canais = CanaisCohab.normalizar(getModalCanais());
 
   const customPending = $('pautaResponsavel').value === 'CUSTOM' ? $('pautaResponsavelCustom').value.trim() : '';
   if (customPending && !modalAssignees.some(p => p.toLowerCase() === customPending.toLowerCase())) modalAssignees.push(customPending);
@@ -1921,7 +2159,7 @@ async function savePauta(event) {
   }
 
   const payload = {
-    titulo, data, tipo, nivel, status,
+    titulo, data, tipo, nivel, status, canais,
     responsaveis: [...modalAssignees].slice(0, 20),
     formato: $('pautaFormato').value || null,
     editoria,
@@ -1936,7 +2174,7 @@ async function savePauta(event) {
     const conv = await dbRun(sb.rpc('pauta_recebida_converter', {
       p_id: fromRespostaId, p_titulo: payload.titulo, p_data: payload.data, p_tipo: payload.tipo, p_nivel: payload.nivel,
       p_status: payload.status, p_responsaveis: payload.responsaveis, p_formato: payload.formato,
-      p_editoria: payload.editoria, p_descricao: payload.descricao
+      p_editoria: payload.editoria, p_descricao: payload.descricao, p_canais: payload.canais
     }), 'Resposta convertida em pauta!');
     setButtonLoading(btn, false);
     if (!conv.ok) return;
@@ -1974,17 +2212,30 @@ async function savePauta(event) {
 function deleteCurrentPauta() {
   const id = $('pautaId').value;
   const pauta = state.pautas.find(p => p.id === id);
-  if (!pauta || !can.admin()) return;
-  openConfirmModal('Excluir Pauta', `Deseja realmente excluir a pauta "${pauta.titulo}"? Esta ação não pode ser desfeita (o registro fica no log).`, async () => {
-    const res = await dbRun(sb.from('pautas').delete().eq('id', id).select('id'));
+  if (!pauta || !can.edit()) return;
+  const dono = state.profiles.find(p => p.id === pauta.created_by)?.nome || pauta.criado_por_nome || 'quem criou';
+  openConfirmModal('Excluir pauta', `A pauta "${pauta.titulo}" sai do calendário e vai para a lixeira (aba Log › Lixeira).\n${pauta.created_by === state.user?.id ? 'Você' : dono} poderá restaurá-la com todos os dados.`, async () => {
+    const res = await dbRun(sb.rpc('pauta_excluir', { p_id: id, p_motivo: null }), 'Pauta movida para a lixeira.');
     if (!res.ok) return;
-    if (!res.data?.length) { showToast('Exclusão não permitida. Requer administrador com 2FA.', 'error'); return; }
-    showToast('Pauta excluída.');
     state.pautas = state.pautas.filter(p => p.id !== id);
     pautas = state.pautas;
     closePautaModal();
     await loadAll();
   }, 'Excluir');
+}
+
+function movePautaToSuggestions() {
+  const id = $('pautaId').value;
+  const pauta = state.pautas.find(p => p.id === id);
+  if (!pauta || !can.edit()) return;
+  openConfirmModal('Mover para Sugestões', `"${pauta.titulo}" sai do calendário e vira uma sugestão no Banco de ideias, com o mesmo conteúdo. Para voltar ao calendário, use "Agendar" na sugestão.`, async () => {
+    const res = await dbRun(sb.rpc('pauta_para_sugestao', { p_id: id }), 'Pauta movida para Sugestões.');
+    if (!res.ok) return;
+    state.pautas = state.pautas.filter(p => p.id !== id);
+    pautas = state.pautas;
+    closePautaModal();
+    await loadAll();
+  }, 'Mover');
 }
 
 // =============================================================================
@@ -2291,6 +2542,7 @@ async function createUser(event) {
   const email = $('newUserEmail').value.trim().toLowerCase();
   const role = $('newUserRole').value;
   const mode = $('newUserMode').value;
+  if (!isEmailInstitucional(email)) { showToast(`${MSG_DOMINIO} O endereço precisa terminar exatamente em @${DOMINIO_INSTITUCIONAL}.`, 'error'); $('newUserEmail').focus(); return; }
   const btn = event.submitter;
   setButtonLoading(btn, true, 'Criando…');
   const res = await adminFn('create', { nome, email, role, mode });
@@ -2386,8 +2638,10 @@ function deleteUser(userId) {
 // =============================================================================
 function updateBadges() { /* contadores ficam apenas nos relatórios */ }
 
+function refreshNiveis() { state.pautas.forEach(p => { p.nivel = nivelPorData(p.data); }); }
 function renderAll() {
   if (!state.user) return;
+  refreshNiveis();
   updateBadges();
   // Renderiza somente a aba visível (desempenho) + calendário sempre atualizado
   if (currentTab === 'calendar') renderCalendar();
@@ -2446,11 +2700,12 @@ function exportToExcel(event) {
   // Neutraliza injeção de fórmulas (CSV/Excel injection)
   const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return escapeHTML(s); };
   const rowsHTML = !items.length
-    ? `<tr><td colspan="9" style="padding:12px;text-align:center;color:#666;">Nenhuma pauta no período selecionado.</td></tr>`
+    ? `<tr><td colspan="10" style="padding:12px;text-align:center;color:#666;">Nenhuma pauta no período selecionado.</td></tr>`
     : items.map((p, i) => `
       <tr style="background:${i % 2 === 0 ? '#FFFFFF' : '#F8F8F8'};">
         <td style="padding:8px;border:1px solid #DDD;">${formatDateBR(p.data)}</td>
         <td style="padding:8px;border:1px solid #DDD;font-weight:bold;">${cell(p.titulo)}</td>
+        <td style="padding:8px;border:1px solid #DDD;">${cell(CanaisCohab.nomes(p.canais).join(', ') || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.editoria || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${cell(p.formato || '-')}</td>
         <td style="padding:8px;border:1px solid #DDD;">${p.tipo === 'QUENTE' ? 'Pauta Quente' : 'Pauta Fria'}</td>
@@ -2461,9 +2716,9 @@ function exportToExcel(event) {
       </tr>`).join('');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8" /></head>
     <body style="font-family:Arial,sans-serif;"><table>
-      <tr><td colspan="9" style="background:#B84231;color:#FFF;font-size:15px;font-weight:bold;padding:12px;">COHAB MINAS &bull; Planejamento Editorial (${formatDateBR(startStr)} a ${formatDateBR(endStr)})</td></tr>
+      <tr><td colspan="10" style="background:#B84231;color:#FFF;font-size:15px;font-weight:bold;padding:12px;">COHAB MINAS &bull; Planejamento Editorial (${formatDateBR(startStr)} a ${formatDateBR(endStr)})</td></tr>
       <tr style="background:#333;color:#FFF;font-weight:bold;">
-        ${['Data', 'Título da Pauta', 'Editoria', 'Formato', 'Classificação', 'Prioridade', 'Status', 'Designação', 'Briefing'].map(h => `<th style="padding:8px;border:1px solid #333;">${h}</th>`).join('')}
+        ${['Data', 'Título da Pauta', 'Canais', 'Editoria', 'Formato', 'Classificação', 'Prioridade', 'Status', 'Designação', 'Briefing'].map(h => `<th style="padding:8px;border:1px solid #333;">${h}</th>`).join('')}
       </tr>${rowsHTML}
     </table></body></html>`;
   downloadBlob(new Blob(['﻿' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' }), `planejamento_editorial_${startStr}_a_${endStr}.xls`);
@@ -2683,7 +2938,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!$('idleModal').classList.contains('hidden')) { resetIdleTimer(true); return; }
     const m = topOpenModal();
-    if (m) { m.id === 'confirmModal' ? closeConfirmModal() : closeModal(m.id); e.preventDefault(); return; }
+    if (m) { if (m.hasAttribute('data-sticky')) { e.preventDefault(); return; } m.id === 'confirmModal' ? closeConfirmModal() : closeModal(m.id); e.preventDefault(); return; }
     closeAllDropdowns();
     return;
   }
@@ -2723,7 +2978,7 @@ function initApp() {
   // Fecha modais ao clicar no fundo
   document.querySelectorAll('[data-modal]').forEach(m => {
     m.addEventListener('mousedown', (e) => {
-      if (e.target === m) m.id === 'confirmModal' ? closeConfirmModal() : closeModal(m.id);
+      if (e.target === m && !m.hasAttribute('data-sticky')) m.id === 'confirmModal' ? closeConfirmModal() : closeModal(m.id);
     });
   });
 
@@ -2740,10 +2995,27 @@ function initApp() {
   });
   $('loginRemember').checked = localStorage.getItem(REMEMBER_KEY) === '1';
 
-  let lastAgenda = window.matchMedia('(max-width: 767px)').matches;
+  const layoutKey = () => `${window.matchMedia('(max-width: 767px)').matches}-${window.matchMedia('(min-width: 1280px)').matches}`;
+  let lastLayout = layoutKey();
   window.addEventListener('resize', () => {
-    const now = window.matchMedia('(max-width: 767px)').matches;
-    if (now !== lastAgenda && state.user && currentTab === 'calendar') { lastAgenda = now; renderCalendar(); }
+    const now = layoutKey();
+    if (now !== lastLayout && state.user && currentTab === 'calendar') { lastLayout = now; renderCalendar(); }
+  });
+
+  $('pautaData').addEventListener('input', updateModalPriority);
+  $('pautaData').addEventListener('change', updateModalPriority);
+
+  // Virada do dia: prioridades e "hoje" se atualizam sozinhos
+  let lastDay = todayISO();
+  setInterval(() => { const d = todayISO(); if (d !== lastDay) { lastDay = d; if (state.user) renderAll(); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== lastDay) { lastDay = todayISO(); if (state.user) renderAll(); } });
+
+  // Botão "Voltar" do navegador/celular nas telas de acesso: volta ao login em vez de sair do app
+  window.addEventListener('popstate', () => {
+    if (!$('authScreen').classList.contains('hidden')) {
+      const visible = document.querySelector('[data-auth-step]:not(.hidden)')?.dataset.authStep;
+      if (visible && visible !== 'login' && visible !== 'setpw') { authHistoryPushed = false; showAuthStep('login', { fromHistory: true }); }
+    }
   });
 
   applyTheme(currentTheme());

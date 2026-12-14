@@ -26,10 +26,11 @@
     encaminhada: { label: 'Encaminhada', cls: 'rs-encaminhada' },
     convertida: { label: 'Convertida', cls: 'rs-convertida' },
     arquivada: { label: 'Arquivada', cls: 'rs-arquivada' },
+    sugestao: { label: 'Virou sugestão', cls: 'rs-convertida' },
   };
   const EVENTO = {
     recebida: 'Recebida', status: 'Status alterado', encaminhada: 'Encaminhada', convertida: 'Convertida em pauta',
-    nota: 'Anotação interna', complemento_solicitado: 'Complemento solicitado',
+    nota: 'Anotação interna', complemento_solicitado: 'Complemento solicitado', sugestao: 'Transformada em sugestão',
   };
   const CAMP_STATUS = {
     rascunho: { label: 'Rascunho', cls: 'cs-rascunho' }, ativa: { label: 'Ativo', cls: 'cs-ativa' },
@@ -208,7 +209,7 @@
     const dicas = [
       notifItem('fa-circle-info', 'Como funcionam os envios', `O servidor envia no horário programado (Brasília), mesmo com os computadores desligados. ${h(modoTexto())}`),
       notifItem('fa-circle-info', '“Aceito” no histórico', 'Quer dizer que o serviço de e-mail recebeu a mensagem. Não garante que ela não caiu no spam de quem recebeu.'),
-      notifItem('fa-circle-info', 'Respostas e gerências', 'O que as pessoas enviam pelo formulário aparece em Respostas recebidas. Setores novos só entram na lista depois de aprovados.'),
+      notifItem('fa-circle-info', 'Respostas e gerências', 'O que as pessoas enviam pelo formulário aparece em Formulários. Setores novos só entram na lista depois de aprovados.'),
     ];
     panel.innerHTML = `<div class="flex items-center justify-between gap-2 px-2.5 pt-1.5 pb-1">
         <p class="font-extrabold text-sm text-cohab-graphite">Avisos do sistema</p>
@@ -295,8 +296,8 @@
       pane.innerHTML = `<div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
         <div class="pb-4 border-b border-cohab-border flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-inbox text-cohab-terracotta"></i> Respostas recebidas</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Pautas enviadas pelos setores no formulário público. As mais recentes aparecem primeiro.</p>
+            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-inbox text-cohab-terracotta"></i> Formulários: respostas recebidas</h2>
+            <p class="text-xs text-cohab-medium mt-0.5">Todas as pautas enviadas pelos setores no formulário, visíveis para toda a equipe. As mais recentes aparecem primeiro.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" onclick="AscomInbox.copyPortal()" class="rs-btn"><i class="fa-regular fa-copy"></i> Copiar link do formulário</button>
@@ -328,7 +329,7 @@
     if (!M.loadedRespostas) { list.innerHTML = '<div class="p-8 text-center text-xs text-cohab-medium"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Carregando…</div>'; return; }
     if (!items.length) {
       const any = M.respostas.length;
-      list.innerHTML = `<div class="bg-cohab-bg/50 rounded-2xl border border-dashed border-cohab-border">${emptyState('fa-inbox', any ? 'Nenhuma resposta com esses filtros.' : 'Nenhuma resposta recebida ainda.', any ? 'Ajuste a busca ou os filtros.' : (isAdmin() ? 'Compartilhe o link do formulário ou programe um envio em “Envios e agendamentos”.' : 'Aqui aparecem as respostas encaminhadas para você.'))}</div>`;
+      list.innerHTML = `<div class="bg-cohab-bg/50 rounded-2xl border border-dashed border-cohab-border">${emptyState('fa-inbox', any ? 'Nenhuma resposta com esses filtros.' : 'Nenhuma resposta recebida ainda.', any ? 'Ajuste a busca ou os filtros.' : 'Compartilhe o link do formulário com os setores.')}</div>`;
       return;
     }
     list.innerHTML = items.map((r) => {
@@ -358,12 +359,12 @@
     const scroll = keepScroll ? box.querySelector('.rs-body')?.scrollTop : 0;
     const [r, ev] = await Promise.all([
       sb.from('pautas_recebidas').select('*').eq('id', id).maybeSingle(),
-      isAdmin() ? sb.from('pauta_recebida_eventos').select('*').eq('pauta_recebida_id', id).order('created_at', { ascending: true }) : Promise.resolve({ data: [] }),
+      sb.from('pauta_recebida_eventos').select('*').eq('pauta_recebida_id', id).order('created_at', { ascending: true }),
     ]);
     if (r.error || !r.data) { showToast(r.error ? translateError(r.error) : 'Resposta não encontrada.', 'error'); return; }
     const x = r.data;
     M.openId = id;
-    if (isAdmin() && !x.visualizada_em) {
+    if (!x.visualizada_em) {
       sb.rpc('pauta_recebida_visualizar', { p_id: id }).then(() => {
         const loc = M.respostas.find((y) => y.id === id); if (loc) loc.visualizada_em = new Date().toISOString();
         updateBadge(); renderInboxList();
@@ -374,8 +375,8 @@
     const campos = Object.values(x.respostas?.campos || {});
     const links = (x.respostas?.links || []).map(safeUrl).filter(Boolean);
     const pauta = x.pauta_id ? state.pautas.find((p) => p.id === x.pauta_id) : null;
-    const admin = isAdmin();
-    const locked = x.status === 'convertida';
+    const admin = can.edit(); // editores e administradores tratam as respostas
+    const locked = x.status === 'convertida' || x.status === 'sugestao';
     const metaRow = (label, val) => `<div><dt class="label-caps !mb-0.5">${label}</dt><dd class="text-sm text-cohab-graphite break-words">${val}</dd></div>`;
     const activeProfiles = state.profiles.filter((p) => p.ativo);
 
@@ -403,25 +404,24 @@
         </section>
         ${links.length ? `<section><h4 class="label-caps mb-2">Links informados</h4><ul class="space-y-1">${links.map((u) => `<li class="text-sm break-all"><i class="fa-solid fa-link text-cohab-medium mr-1.5"></i><a class="rs-link" href="${h(u)}" target="_blank" rel="noopener noreferrer nofollow">${h(u)}</a></li>`).join('')}</ul>
           <p class="text-[11px] text-cohab-medium mt-1">Links enviados por terceiros: confira o endereço antes de abrir.</p></section>` : ''}
-        ${admin ? `<section>
-          <h4 class="label-caps mb-2">Histórico e anotações internas <span class="normal-case font-semibold text-cohab-medium">(nunca aparecem no portal)</span></h4>
+        ${x.status === 'sugestao' ? `<div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800"><i class="fa-solid fa-lightbulb mr-1.5"></i>Virou sugestão no Banco de ideias.</div>` : ''}
+        <section>
+          <h4 class="label-caps mb-2">Histórico e anotações internas <span class="normal-case font-semibold text-cohab-medium">(nunca aparecem no formulário)</span></h4>
           <ol class="rs-timeline">${(ev.data || []).map((e) => `<li><p class="text-xs"><strong class="text-cohab-graphite">${h(EVENTO[e.acao] || e.acao)}</strong> · ${h(e.actor_nome || 'Sistema')} · <span class="text-cohab-medium">${h(fmtInst(e.created_at))}</span></p>
             ${e.metadados?.de && e.metadados?.para ? `<p class="text-xs text-cohab-medium">${h(STATUS[e.metadados.de]?.label || e.metadados.de)} → ${h(STATUS[e.metadados.para]?.label || e.metadados.para)}</p>` : ''}
             ${e.detalhe ? `<p class="text-sm text-cohab-graphite whitespace-pre-wrap break-words mt-0.5">${linkify(e.detalhe)}</p>` : ''}</li>`).join('')}</ol>
-          <div class="mt-3 flex flex-col sm:flex-row gap-2">
+          ${admin ? `<div class="mt-3 flex flex-col sm:flex-row gap-2">
             <label for="rsNota" class="sr-only">Nova anotação interna</label>
-            <textarea id="rsNota" rows="2" maxlength="2000" data-autogrow class="input-base textarea-base flex-1" placeholder="Anotação interna (visível só para administradores)"></textarea>
+            <textarea id="rsNota" rows="2" maxlength="2000" data-autogrow class="input-base textarea-base flex-1" placeholder="Anotação interna (visível só para a equipe)"></textarea>
             <button type="button" class="rs-btn self-start" onclick="AscomInbox.addNote('${x.id}')"><i class="fa-regular fa-note-sticky"></i> Anotar</button>
-          </div>
-        </section>` : ''}
+          </div>` : ''}
+        </section>
         <div id="rsActionPanel"></div>
       </div>
       ${admin && !locked ? `<div class="p-4 border-t border-cohab-border flex flex-wrap gap-2 justify-end shrink-0">
-        ${x.status !== 'em_analise' ? `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','em_analise')"><i class="fa-solid fa-magnifying-glass"></i> Em análise</button>` : ''}
-        <button type="button" class="rs-btn" onclick="AscomInbox.panel('${x.id}','complemento')"><i class="fa-regular fa-comment-dots"></i> Solicitar complemento</button>
-        ${x.status !== 'arquivada' ? `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','arquivada')"><i class="fa-solid fa-box-archive"></i> Arquivar</button>`
-          : `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','nova')"><i class="fa-solid fa-box-open"></i> Reabrir</button>`}
-        <button type="button" class="rs-btn" onclick="AscomInbox.panel('${x.id}','encaminhar')"><i class="fa-solid fa-share"></i> Encaminhar</button>
+        ${x.status !== 'arquivada' ? `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','arquivada', this)"><i class="fa-solid fa-box-archive"></i> Arquivar</button>`
+          : `<button type="button" class="rs-btn" onclick="AscomInbox.setStatus('${x.id}','nova', this)"><i class="fa-solid fa-box-open"></i> Desarquivar</button>`}
+        <button type="button" class="rs-btn" onclick="AscomInbox.toSuggestion('${x.id}', this)"><i class="fa-regular fa-lightbulb"></i> Tornar sugestão</button>
         <button type="button" class="btn-primary h-9 px-3.5 text-xs" onclick="AscomInbox.convert('${x.id}')"><i class="fa-regular fa-calendar-plus"></i> Converter em pauta</button>
       </div>` : ''}`;
     $('ascomModal').dataset.kind = 'resposta';
@@ -459,10 +459,23 @@
     el.querySelector('select, textarea')?.focus();
   }
 
-  async function setStatus(id, status) {
+  async function setStatus(id, status, btn) {
+    if (btn) setButtonLoading(btn, true, 'Salvando…');
     const res = await dbRun(sb.rpc('pauta_recebida_status', { p_id: id, p_status: status === 'nova' ? 'em_analise' : status, p_nota: null }),
-      status === 'arquivada' ? 'Resposta arquivada.' : status === 'nova' ? 'Resposta reaberta.' : 'Marcada como em análise.');
+      status === 'arquivada' ? 'Resposta arquivada.' : status === 'nova' ? 'Resposta desarquivada.' : 'Marcada como em análise.');
+    if (btn) setButtonLoading(btn, false);
     if (res.ok) { await loadRespostas(true); openResposta(id, true); }
+  }
+  function toSuggestion(id, btn) {
+    const x = M.current; if (!x) return;
+    openConfirmModal('Tornar sugestão', `"${x.titulo}" vai para o Banco de ideias com o conteúdo da resposta. A resposta fica registrada como "Virou sugestão" e não pode mais ser convertida em pauta por aqui.`, async () => {
+      setButtonLoading(btn, true, 'Criando…');
+      const res = await dbRun(sb.rpc('pauta_recebida_sugestao', { p_id: id }), 'Resposta transformada em sugestão.');
+      setButtonLoading(btn, false);
+      if (!res.ok) return;
+      await Promise.all([loadRespostas(true), typeof loadAll === 'function' ? loadAll() : null]);
+      openResposta(id, true);
+    }, 'Tornar sugestão');
   }
   async function addNote(id) {
     const t = $('rsNota').value.trim(); if (!t) { $('rsNota').focus(); return; }
@@ -498,7 +511,7 @@
     closeM();
     openPautaModal(null, x.data_atividade || todayISO());
     $('modalTitle').textContent = 'Converter resposta em pauta';
-    $('modalSubtitle').textContent = 'Revise prazo, prioridade, editoria e responsável. A resposta original continua em Sugestões › Respostas recebidas.';
+    $('modalSubtitle').textContent = 'Revise o canal, a data, a editoria e o responsável. A resposta original continua em Sugestões › Formulários.';
     $('fromRespostaId').value = x.id;
     $('pautaTitulo').value = x.titulo.slice(0, 200);
     const campos = Object.values(x.respostas?.campos || {});
@@ -1298,7 +1311,7 @@
   window.AscomInbox = {
     setPane, renderShell, onReload, afterConvert, closeModal: closeM,
     refresh: () => { loadRespostas(); if (M.pane === 'envios') loadEnvios(); },
-    open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal,
+    open: (id) => openResposta(id), panel, setStatus, addNote, forward, requestMore, convert, copyPortal, toSuggestion,
     sub: (k) => { M.enviosSub = k; renderEnvios(); },
     toggleNotifs, notifGo,
     editCampanha, saveCampanha, activate, pause, cancel, duplicate, removeCampanha, sendNow, preview, sendTest, history, retry,
