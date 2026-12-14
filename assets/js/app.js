@@ -2112,16 +2112,31 @@ function togglePopover(event, btnId, menuId, render) {
   if (!willOpen) return;
   render();
   menu.classList.remove('hidden');
-  // posição fixa: escapa do container com overflow do calendário
+  openPopover = { btnId, menuId };
+  positionPopover();
+}
+// Legenda aberta acompanha a página ao rolar (não fecha) e tem rolagem própria se não couber na tela
+let openPopover = null;
+function positionPopover() {
+  if (!openPopover) return;
+  const menu = $(openPopover.menuId), btn = $(openPopover.btnId);
+  if (!menu || !btn || menu.classList.contains('hidden')) { openPopover = null; return; }
   const r = btn.getBoundingClientRect();
   const w = Math.min(272, window.innerWidth - 16);
   menu.style.width = `${w}px`;
   menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
-  menu.style.top = `${r.bottom + 6}px`;
+  // posição fixa: escapa do container com overflow do calendário; nunca sai do topo da tela
+  const top = Math.max(8, r.bottom + 6);
+  menu.style.top = `${top}px`;
+  menu.style.maxHeight = `${Math.max(160, window.innerHeight - top - 12)}px`;
 }
-const hideLegendPopovers = () => document.querySelectorAll('.legend-pop').forEach(m => m.classList.add('hidden'));
-window.addEventListener('scroll', hideLegendPopovers, true);
-window.addEventListener('resize', hideLegendPopovers);
+const hideLegendPopovers = () => { openPopover = null; document.querySelectorAll('.legend-pop').forEach(m => m.classList.add('hidden')); };
+window.addEventListener('scroll', (e) => {
+  if (!openPopover) return;
+  if (e.target instanceof Element && e.target.closest('.legend-pop')) return; // rolando dentro da legenda
+  requestAnimationFrame(positionPopover);
+}, true);
+window.addEventListener('resize', () => requestAnimationFrame(positionPopover));
 
 // Caixas de texto que crescem com o conteúdo (sem impedir o ajuste manual)
 function autoGrow(el) {
