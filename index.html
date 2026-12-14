@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.2.1" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.2.2" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -782,8 +782,17 @@
         <input type="hidden" id="fromRespostaId" />
 
         <fieldset id="pautaFieldset" class="space-y-3 disabled:opacity-90">
-        <section class="cat-box space-y-3" aria-labelledby="catBoxTitle">
-          <div class="cat-box-head"><span class="cat-box-ico"><i class="fa-solid fa-bullseye"></i></span><div><h4 id="catBoxTitle">Categorização</h4><p>Destino, formato, editoria e categoria editorial da demanda</p></div></div>
+        <section id="catBox" class="cat-box" aria-labelledby="catBoxTitle">
+          <div id="catBoxToggle" class="cat-box-head cat-box-toggle" role="button" tabindex="0" aria-expanded="true" aria-controls="catBody" onclick="toggleCatBox()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCatBox();}">
+            <span class="cat-box-ico"><i class="fa-solid fa-bullseye"></i></span>
+            <div class="min-w-0 flex-1">
+              <h4 id="catBoxTitle">Categorização</h4>
+              <p id="catBoxResumo" class="cat-box-resumo">Destino, formato de conteúdo e editoria da demanda</p>
+            </div>
+            <span id="catBoxStatus" class="cat-box-status"></span>
+            <i class="fa-solid fa-chevron-down cat-box-chev" aria-hidden="true"></i>
+          </div>
+          <div id="catBody" class="cat-box-body space-y-3">
           <div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <p id="pautaCanaisLabel" class="text-[11px] font-bold text-cohab-medium">Para onde vai esta demanda?</p>
@@ -791,11 +800,15 @@
             </div>
             <div id="pautaCanaisGroup" class="canal-grid" role="group" aria-labelledby="pautaCanaisLabel"></div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="min-w-0">
-              <label for="pautaFormato" class="block text-[11px] font-bold text-cohab-medium mb-1">Formato do Conteúdo</label>
-              <select id="pautaFormato" class="input-base cursor-pointer"><option value="">Selecione o formato...</option><option>Reels</option><option>Carrossel</option><option>Card Único</option><option>Story</option></select>
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <p id="pautaFormatosLabel" class="text-[11px] font-bold text-cohab-medium">Formato do Conteúdo</p>
+              <span class="text-[10px] font-semibold text-cohab-medium">Opções de cada destino escolhido</span>
             </div>
+            <input type="hidden" id="pautaFormato" value="" />
+            <div id="pautaFormatosBox" class="fmt-box" role="group" aria-labelledby="pautaFormatosLabel"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div class="min-w-0">
               <label for="pautaEditoria" class="block text-[11px] font-bold text-cohab-medium mb-1">Editoria / Núcleo</label>
               <select id="pautaEditoria" onchange="handleEditoriaSelectChange('pautaEditoria', 'pautaNovaEditoriaWrapper', 'pautaNovaEditoriaInput')" class="input-base cursor-pointer"><option value="Serviços">Serviços</option></select>
@@ -804,22 +817,10 @@
                 <button type="button" onclick="confirmNewEditoria('pautaEditoria', 'pautaNovaEditoriaWrapper', 'pautaNovaEditoriaInput')" class="px-2.5 py-1.5 rounded-xl bg-cohab-terracotta hover:bg-cohab-terracottaDark text-white text-xs font-bold transition shrink-0">OK</button>
               </div>
             </div>
+            <div class="flex sm:justify-end">
+              <button type="button" onclick="collapseCatBox(true)" class="h-9 px-3.5 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-xs font-bold inline-flex items-center gap-1.5"><i class="fa-solid fa-check text-[10px]"></i> Concluir categorização</button>
+            </div>
           </div>
-          <div id="modalActiveMetaRow">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[11px] font-bold text-cohab-medium">Categoria editorial</label>
-              <span class="text-[10px] font-semibold text-cohab-medium">Não altera a prioridade</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
-                <div class="choice-chip type-chip-quente"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
-                <div class="choice-chip type-chip-fria"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
-              </label>
-            </div>
           </div>
         </section>
 
@@ -838,7 +839,23 @@
         </section>
 
         <section class="card-section space-y-3">
-          <div class="section-head"><span class="section-num">2</span><h4>Prioridade e Status</h4></div>
+          <div class="section-head"><span class="section-num">2</span><h4>Classificação, Prioridade e Status</h4></div>
+          <div id="modalActiveMetaRow" class="pb-3 border-b border-dashed border-cohab-border">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[11px] font-bold text-cohab-medium">Classificação da Pauta</label>
+              <span class="text-[10px] font-semibold text-cohab-medium">Pauta quente é uma categoria editorial</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
+                <div class="choice-chip type-chip-quente"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
+                <div class="choice-chip type-chip-fria"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
+              </label>
+            </div>
+          </div>
           <div id="pautaNivelRow" class="pb-3 border-b border-dashed border-cohab-border">
             <div class="flex items-center justify-between mb-1.5">
               <p class="block text-[11px] font-bold text-cohab-medium">Prioridade</p>
@@ -914,10 +931,10 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.2.1"></script>
-  <script src="assets/js/canais.js?v=3.2.1"></script>
-  <script src="assets/js/app.js?v=3.2.1"></script>
-  <script src="assets/js/agenda.js?v=3.2.1"></script>
-  <script src="assets/js/pautas-admin.js?v=3.2.1"></script>
+  <script src="assets/js/config.js?v=3.2.2"></script>
+  <script src="assets/js/canais.js?v=3.2.2"></script>
+  <script src="assets/js/app.js?v=3.2.2"></script>
+  <script src="assets/js/agenda.js?v=3.2.2"></script>
+  <script src="assets/js/pautas-admin.js?v=3.2.2"></script>
 </body>
 </html>

@@ -53,6 +53,8 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 **3.2.1** — a grade mostra a primeira demanda do dia em caixa completa e a linha de resumo (quantidade + bolinhas por status); “Mostrar mais / Mostrar menos” abre só a semana pedida; clicar no dia lista todas as demandas abaixo do calendário, uma embaixo da outra, em largura total. No cadastro, a Categorização fica numa caixa própria no topo (com Pauta quente/fria), seguida de 1 Identificação e Data, 2 Prioridade e Status (os quatro níveis, marcados sozinhos pela data), 3 Designação e 4 Briefing. Respostas de Formulários podem ser excluídas (migração `012_excluir_formularios.sql`). Relatórios saíram do menu do perfil e ficam no botão “Relatórios” do topo.
 
+**3.2.2** — ao marcar os destinos, o formulário mostra os formatos de conteúdo de cada um (ex.: Instagram: Reels, Carrossel; YouTube: Vídeo, Shorts) e guarda tudo na mesma demanda (`pautas.formatos`, migração `013_formatos_por_destino.sql`). A lista de formatos de cada destino fica em `assets/js/canais.js`. A Categorização abre e fecha: recolhe sozinha quando todos os destinos têm formato e a pessoa segue para o resto do formulário, e mostra um resumo quando fechada. “Pauta quente / Pauta fria” voltou para a seção Classificação, Prioridade e Status.
+
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 
 **Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`
