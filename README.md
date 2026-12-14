@@ -39,6 +39,18 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 ---
 
+## 🆕 Versão 3.2 — Canais, prioridade automática, calendário estável e lixeira
+
+- **Canal de destino**: a pauta começa por “Para onde vai esta demanda?” (Instagram, Intranet, Facebook, LinkedIn, TikTok, YouTube, X, Bom Dia Cohab, Site Cohab, WhatsApp, Imprensa). Catálogo reutilizável em `assets/js/canais.js`. Pautas antigas sem canal continuam abrindo normalmente.
+- **Prioridade automática** pelos dias até a data prevista (faixas padrão: urgente até 1 dia ou atrasada, alta até 3, média até 7, baixa acima disso). Administradores ajustam em Prioridades › Faixas de prioridade. “Pauta quente” é só categoria editorial.
+- **Calendário (computador)**: todas as linhas com a mesma altura, espaço fixo para feriado e para o resumo de pontinhos por status, títulos em uma linha (completo ao passar o mouse/foco), “Mostrar mais/menos” e lista do dia abaixo da grade.
+- **Feriados de Belo Horizonte**: nacionais, municipais (Lei 1.327/1967 — Paixão, Corpus Christi, 15/08, 08/12) e pontos facultativos do Estado (calendário 2026, Diário do Executivo 02/12/2025). Anos sem decreto aparecem como “previsto”.
+- **Excluir e restaurar**: editores e administradores excluem qualquer pauta; ela vai para a Lixeira (aba Log), com quem excluiu e quando. Só quem criou (ou administrador com 2FA) restaura.
+- **Formulários**: toda a equipe vê as respostas; ações: Arquivar, Tornar sugestão, Converter em pauta. Pautas do calendário podem ser movidas para Sugestões.
+- **Relatórios** no menu “Relatórios” do topo e no menu do usuário.
+- **Acesso**: só e-mails exatamente `@cohab.mg.gov.br` (bloqueado também no banco, por gatilho em `auth.users`). Para o “Esqueci minha senha” chegar a qualquer pessoa da equipe, configure SMTP próprio em Authentication › Emails › SMTP Settings.
+- Banco: `supabase/migrations/011_canais_prioridade_lixeira_formularios_dominio.sql` (já incluída em `schema.sql`).
+
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 
 **Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`

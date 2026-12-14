@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.1.0" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.2.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -210,6 +210,18 @@
             <i class="fa-solid fa-plus"></i><span class="hidden sm:inline">Nova Pauta</span>
           </button>
 
+          <div class="relative" data-dropdown-root>
+            <button type="button" onclick="toggleCustomDropdown('reportsMenu', event)" aria-haspopup="menu" title="Relatórios do período: gerar relatório, exportar Excel ou PNG" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-chart-pie text-cohab-terracotta"></i><span class="hidden md:inline">Relatórios</span><i class="fa-solid fa-chevron-down text-[9px] text-cohab-medium hidden md:inline"></i>
+            </button>
+            <div id="reportsMenu" data-dropdown-menu class="hidden absolute right-0 mt-1.5 w-64 bg-surface border border-cohab-border rounded-xl shadow-lg py-1.5 z-40" role="menu">
+              <p class="menu-label">Escolha o período na próxima tela</p>
+              <button type="button" role="menuitem" onclick="closeAllDropdowns(); openReportModal()" class="menu-item"><i class="fa-solid fa-chart-pie w-4 text-cohab-terracotta"></i> Gerar relatório</button>
+              <button type="button" role="menuitem" onclick="closeAllDropdowns(); openExcelExportModal()" class="menu-item"><i class="fa-solid fa-file-excel w-4 text-emerald-700"></i> Exportar Excel</button>
+              <button type="button" role="menuitem" onclick="closeAllDropdowns(); openPngExportModal()" class="menu-item"><i class="fa-regular fa-image w-4"></i> Exportar PNG do calendário</button>
+            </div>
+          </div>
+
           <!-- Menu do usuário -->
           <div class="relative" data-dropdown-root>
             <button type="button" onclick="toggleCustomDropdown('userMenu', event)" class="h-9 pl-1 pr-2.5 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg flex items-center gap-2 transition" aria-haspopup="menu">
@@ -225,6 +237,11 @@
                 <p id="userMenuName" class="text-xs font-extrabold text-cohab-graphiteDark truncate">—</p>
                 <p id="userMenuEmail" class="text-[11px] text-cohab-medium truncate">—</p>
               </div>
+              <p class="menu-label">Relatórios do período</p>
+              <button type="button" onclick="closeAllDropdowns(); openReportModal()" class="menu-item"><i class="fa-solid fa-chart-pie w-4 text-cohab-terracotta"></i> Gerar relatório</button>
+              <button type="button" onclick="closeAllDropdowns(); openExcelExportModal()" class="menu-item"><i class="fa-solid fa-file-excel w-4 text-emerald-700"></i> Exportar Excel</button>
+              <button type="button" onclick="closeAllDropdowns(); openPngExportModal()" class="menu-item"><i class="fa-regular fa-image w-4"></i> Exportar PNG do calendário</button>
+              <div class="border-t border-cohab-border my-1"></div>
               <button type="button" onclick="openAccountModal()" class="menu-item"><i class="fa-regular fa-user w-4"></i> Minha conta e segurança</button>
               <button type="button" onclick="openShortcutsHelp()" class="menu-item"><i class="fa-regular fa-keyboard w-4"></i> Atalhos de teclado</button>
               <button type="button" onclick="toggleTheme(event)" data-theme-toggle role="menuitemcheckbox" aria-checked="false" class="menu-item justify-between">
@@ -346,9 +363,11 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-cohab-border">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-arrow-down-wide-short text-cohab-terracotta"></i> Prioridades de Produção</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento, ordenados por prioridade (urgente → baixa) e data. Ao marcar como Publicado, vão para Realizados.</p>
+            <p class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento. A prioridade é calculada sozinha pelos dias que faltam até a data prevista e muda na virada do dia. Ao marcar como Publicado, vão para Realizados.</p>
           </div>
+          <button type="button" id="prioConfigBtn" onclick="togglePrioConfig()" aria-expanded="false" aria-controls="prioConfigBox" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition self-start sm:self-auto"><i class="fa-solid fa-sliders text-cohab-medium"></i> Faixas de prioridade</button>
         </div>
+        <div id="prioConfigBox" class="hidden mt-4"></div>
         <div id="hierarchyStatusFilter" class="mt-4 flex flex-wrap gap-1.5"></div>
         <div id="hierarchyList" class="mt-3 space-y-3"></div>
       </div>
@@ -373,7 +392,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div id="sugSubnav" class="seg-toggle sug-subnav" role="tablist" aria-label="Áreas de sugestões">
           <button type="button" role="tab" data-sug-pane="ideias" onclick="AscomInbox.setPane('ideias')"><i class="fa-solid fa-lightbulb"></i><span>Banco de ideias</span></button>
-          <button type="button" role="tab" data-sug-pane="respostas" onclick="AscomInbox.setPane('respostas')"><i class="fa-solid fa-inbox"></i><span>Respostas recebidas</span><span id="sugNovasBadge" class="sug-new-badge hidden"></span></button>
+          <button type="button" role="tab" data-sug-pane="respostas" onclick="AscomInbox.setPane('respostas')"><i class="fa-solid fa-inbox"></i><span>Formulários</span><span id="sugNovasBadge" class="sug-new-badge hidden"></span></button>
           <button type="button" role="tab" data-sug-pane="envios" data-requires="admin-role" onclick="AscomInbox.setPane('envios')"><i class="fa-solid fa-paper-plane"></i><span>Envios e agendamentos</span></button>
         </div>
         <div class="relative" data-requires="admin-role">
@@ -431,14 +450,19 @@
       <div class="bg-surface rounded-2xl shadow-2xs border border-cohab-border p-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-cohab-border">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-cohab-terracotta"></i> Log de Atividades da Equipe</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Registro automático e imutável gerado pelo servidor. Ninguém pode editar ou apagar entradas.</p>
+            <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-cohab-terracotta"></i> Histórico e lixeira</h2>
+            <p class="text-xs text-cohab-medium mt-0.5">Registro automático e imutável gerado pelo servidor. Pautas excluídas ficam na lixeira e podem ser restauradas por quem as criou.</p>
+            <div class="log-switch mt-3" role="tablist" aria-label="Histórico ou lixeira">
+              <button type="button" role="tab" data-log-view="historico" onclick="setLogView('historico')"><i class="fa-solid fa-list-ul"></i> Histórico</button>
+              <button type="button" role="tab" data-log-view="lixeira" onclick="setLogView('lixeira')"><i class="fa-regular fa-trash-can"></i> Lixeira <span id="trashCount" class="sug-new-badge hidden"></span></button>
+            </div>
           </div>
-          <select id="logFilterAction" onchange="renderLogs()" class="bg-cohab-bg text-cohab-graphite border border-cohab-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none">
+          <select id="logFilterAction" onchange="renderLogs()" aria-label="Filtrar ações do histórico" class="bg-cohab-bg text-cohab-graphite border border-cohab-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none">
             <option value="ALL">Todas as ações</option>
             <option value="CRIAÇÃO">Criações</option>
             <option value="EDIÇÃO">Edições</option>
             <option value="EXCLUSÃO">Exclusões</option>
+            <option value="RESTAURAÇÃO">Restaurações</option>
             <option value="STATUS">Mudanças de Status</option>
             <option value="HIERARQUIA">Prioridade</option>
             <option value="SUGESTÃO">Sugestões</option>
@@ -447,11 +471,12 @@
             <option value="ACESSO">Acessos</option>
           </select>
         </div>
-        <form onsubmit="addManualLogNote(event)" data-requires="edit" class="mt-4 bg-cohab-bg p-3 rounded-xl border border-cohab-border flex flex-col sm:flex-row gap-2">
+        <form id="manualLogForm" onsubmit="addManualLogNote(event)" data-requires="edit" class="mt-4 bg-cohab-bg p-3 rounded-xl border border-cohab-border flex flex-col sm:flex-row gap-2">
           <input type="text" id="manualLogInput" maxlength="1000" required placeholder="Registrar observação (ex: Roteiro de escrituras enviado para aprovação)..." class="input-base bg-surface flex-1" />
           <button type="submit" class="px-4 py-2 rounded-xl bg-cohab-ink hover:bg-cohab-inkDark text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0"><i class="fa-solid fa-pen-clip"></i> Registrar Nota</button>
         </form>
         <div id="logsContainer" class="mt-4 space-y-2 max-h-[560px] overflow-y-auto pr-1"></div>
+        <div id="trashContainer" class="hidden mt-4 space-y-2 max-h-[620px] overflow-y-auto pr-1"></div>
       </div>
     </div>
 
@@ -616,7 +641,7 @@
   </div>
 
   <!-- Senha temporária gerada -->
-  <div id="tempPasswordModal" data-modal class="fixed inset-0 bg-black/50 backdrop-blur-xs z-[60] hidden items-center justify-center p-4" role="dialog" aria-modal="true">
+  <div id="tempPasswordModal" data-modal data-sticky class="fixed inset-0 bg-black/50 backdrop-blur-xs z-[60] hidden items-center justify-center p-4" role="dialog" aria-modal="true">
     <div class="bg-surface rounded-2xl shadow-2xl max-w-md w-full border border-cohab-border p-6 space-y-4">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-key"></i></div>
@@ -631,7 +656,7 @@
         <li><i class="fa-solid fa-user-shield w-4 text-cohab-terracotta"></i>Repasse por canal seguro (pessoalmente ou mensagem direta).</li>
         <li><i class="fa-solid fa-rotate w-4 text-cohab-terracotta"></i>No primeiro acesso a pessoa é obrigada a criar a própria senha.</li>
       </ul>
-      <button type="button" onclick="closeTempPassword()" class="btn-primary w-full h-10 text-sm">Concluído</button>
+      <button type="button" onclick="closeTempPassword()" class="btn-primary w-full h-10 text-sm">Já copiei e repassei — concluir</button>
     </div>
   </div>
 
@@ -763,58 +788,14 @@
 
         <fieldset id="pautaFieldset" class="space-y-3 disabled:opacity-90">
         <section class="card-section space-y-3">
-          <div class="section-head"><span class="section-num">1</span><h4>Identificação e Data</h4></div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div class="sm:col-span-8">
-              <label for="pautaTitulo" class="block text-[11px] font-bold text-cohab-medium mb-1">Título da Pauta *</label>
-              <input type="text" id="pautaTitulo" required maxlength="200" placeholder="Ex: Audiência pública em Arcos" class="input-base" />
-            </div>
-            <div class="sm:col-span-4">
-              <label for="pautaData" class="block text-[11px] font-bold text-cohab-medium mb-1">Data Prevista *</label>
-              <input type="date" id="pautaData" required class="input-base" />
-            </div>
-          </div>
-        </section>
-
-        <section class="card-section space-y-3">
-          <div class="section-head"><span class="section-num">2</span><h4>Classificação, Prioridade e Status</h4></div>
-          <div id="modalActiveMetaRow" class="pb-3 border-b border-dashed border-cohab-border">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[11px] font-bold text-cohab-medium">Classificação da Pauta</label>
-              <span class="text-[10px] font-semibold text-cohab-medium">Pauta quente tem gancho imediato</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
-                <div class="choice-chip type-chip-quente"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
-                <div class="choice-chip type-chip-fria"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
-              </label>
-            </div>
-          </div>
-          <div id="pautaNivelRow" class="pb-3 border-b border-dashed border-cohab-border">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[11px] font-bold text-cohab-medium">Prioridade</label>
-              <span class="text-[10px] font-semibold text-cohab-medium">Define o nível de urgência</span>
-            </div>
-            <div id="pautaNivelGroup" class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Prioridade"></div>
-          </div>
+          <div class="section-head"><span class="section-num">1</span><h4>Categorização</h4></div>
           <div>
-            <label class="block text-[11px] font-bold text-cohab-medium mb-1.5">Status de Produção</label>
-            <input type="hidden" id="pautaStatus" value="A Fazer" />
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button type="button" data-status-val="A Fazer" onclick="selectModalStatus('A Fazer')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span><span class="truncate">A Fazer</span></button>
-              <button type="button" data-status-val="Produzindo" onclick="selectModalStatus('Produzindo')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span><span class="truncate">Produzindo</span></button>
-              <button type="button" data-status-val="Aprovado" onclick="selectModalStatus('Aprovado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></span><span class="truncate">Aprovado</span></button>
-              <button type="button" data-status-val="Publicado" onclick="selectModalStatus('Publicado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Publicado</span></button>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <p id="pautaCanaisLabel" class="text-[11px] font-bold text-cohab-medium">Para onde vai esta demanda?</p>
+              <span class="text-[10px] font-semibold text-cohab-medium">Pode marcar mais de um</span>
             </div>
+            <div id="pautaCanaisGroup" class="canal-grid" role="group" aria-labelledby="pautaCanaisLabel"></div>
           </div>
-        </section>
-
-        <section class="card-section space-y-3">
-          <div class="section-head"><span class="section-num">3</span><h4>Categorização</h4></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="min-w-0">
               <label for="pautaFormato" class="block text-[11px] font-bold text-cohab-medium mb-1">Formato do Conteúdo</label>
@@ -830,6 +811,58 @@
             </div>
           </div>
         </section>
+
+        <section class="card-section space-y-3">
+          <div class="section-head"><span class="section-num">2</span><h4>Identificação e Data</h4></div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-8">
+              <label for="pautaTitulo" class="block text-[11px] font-bold text-cohab-medium mb-1">Título da Pauta</label>
+              <input type="text" id="pautaTitulo" required maxlength="200" placeholder="Ex: Audiência pública em Arcos" class="input-base" />
+            </div>
+            <div class="sm:col-span-4">
+              <label for="pautaData" class="block text-[11px] font-bold text-cohab-medium mb-1">Data Prevista</label>
+              <input type="date" id="pautaData" required class="input-base" />
+            </div>
+          </div>
+        </section>
+
+        <section class="card-section space-y-3">
+          <div class="section-head"><span class="section-num">3</span><h4>Classificação, Prioridade e Status</h4></div>
+          <div id="modalActiveMetaRow" class="pb-3 border-b border-dashed border-cohab-border">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[11px] font-bold text-cohab-medium">Classificação da Pauta</label>
+              <span class="text-[10px] font-semibold text-cohab-medium">Pauta quente é uma categoria editorial</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="pautaTipo" value="QUENTE" class="peer sr-only" checked />
+                <div class="choice-chip type-chip-quente"><i class="fa-solid fa-fire hot-icon shrink-0"></i><span class="truncate">Pauta Quente</span></div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="pautaTipo" value="FRIA" class="peer sr-only" />
+                <div class="choice-chip type-chip-fria"><i class="fa-regular fa-snowflake cold-icon shrink-0"></i><span class="truncate">Pauta Fria</span></div>
+              </label>
+            </div>
+          </div>
+          <div id="pautaNivelRow" class="pb-3 border-b border-dashed border-cohab-border">
+            <div class="flex items-center justify-between mb-1.5">
+              <p class="block text-[11px] font-bold text-cohab-medium">Prioridade</p>
+              <span class="text-[10px] font-semibold text-cohab-medium">Calculada pelos dias até a data prevista</span>
+            </div>
+            <div id="pautaNivelAuto" class="prio-auto" aria-live="polite"></div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-cohab-medium mb-1.5">Status de Produção</label>
+            <input type="hidden" id="pautaStatus" value="A Fazer" />
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button type="button" data-status-val="A Fazer" onclick="selectModalStatus('A Fazer')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span><span class="truncate">A Fazer</span></button>
+              <button type="button" data-status-val="Produzindo" onclick="selectModalStatus('Produzindo')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span><span class="truncate">Produzindo</span></button>
+              <button type="button" data-status-val="Aprovado" onclick="selectModalStatus('Aprovado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></span><span class="truncate">Aprovado</span></button>
+              <button type="button" data-status-val="Publicado" onclick="selectModalStatus('Publicado')" class="modal-status-btn"><span class="status-dot w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Publicado</span></button>
+            </div>
+          </div>
+        </section>
+
 
         <section class="card-section space-y-2.5">
           <div class="section-head"><span class="section-num">4</span><h4>Designação da Demanda</h4></div>
@@ -853,7 +886,10 @@
         <p id="pautaMetaInfo" class="hidden text-[10.5px] text-cohab-medium text-right"></p>
 
         <div class="pt-1 flex items-center justify-between gap-3">
-          <button type="button" id="deletePautaBtn" onclick="deleteCurrentPauta()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-cohab-terracotta bg-surface border border-cohab-terracotta/30 hover:bg-cohab-terracotta hover:text-white transition items-center gap-1.5"><i class="fa-regular fa-trash-can"></i> Excluir</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="deletePautaBtn" onclick="deleteCurrentPauta()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-cohab-terracotta bg-surface border border-cohab-terracotta/30 hover:bg-cohab-terracotta hover:text-white transition items-center gap-1.5"><i class="fa-regular fa-trash-can"></i> Excluir</button>
+            <button type="button" id="movePautaSugBtn" onclick="movePautaToSuggestions()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-cohab-graphite bg-surface border border-cohab-border hover:bg-cohab-bg transition items-center gap-1.5"><i class="fa-regular fa-lightbulb"></i> Mover para Sugestões</button>
+          </div>
           <div class="flex items-center gap-2 ml-auto">
             <button type="button" onclick="closePautaModal()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-cohab-medium bg-surface border border-cohab-border hover:bg-cohab-bg transition" id="pautaCancelBtn">Cancelar</button>
             <button type="submit" id="pautaSaveBtn" class="btn-primary px-5 py-2 text-xs sm:text-sm" title="Ctrl + Enter">Salvar Pauta</button>
@@ -883,9 +919,10 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.1.0"></script>
-  <script src="assets/js/app.js?v=3.1.0"></script>
-  <script src="assets/js/agenda.js?v=3.1.0"></script>
-  <script src="assets/js/pautas-admin.js?v=3.1.0"></script>
+  <script src="assets/js/config.js?v=3.2.0"></script>
+  <script src="assets/js/canais.js?v=3.2.0"></script>
+  <script src="assets/js/app.js?v=3.2.0"></script>
+  <script src="assets/js/agenda.js?v=3.2.0"></script>
+  <script src="assets/js/pautas-admin.js?v=3.2.0"></script>
 </body>
 </html>
