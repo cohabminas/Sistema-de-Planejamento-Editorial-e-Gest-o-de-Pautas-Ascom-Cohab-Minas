@@ -51,6 +51,8 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 - **Acesso**: só e-mails exatamente `@cohab.mg.gov.br` (bloqueado também no banco, por gatilho em `auth.users`). Para o “Esqueci minha senha” chegar a qualquer pessoa da equipe, configure SMTP próprio em Authentication › Emails › SMTP Settings.
 - Banco: `supabase/migrations/011_canais_prioridade_lixeira_formularios_dominio.sql` (já incluída em `schema.sql`).
 
+**3.2.1** — a grade mostra a primeira demanda do dia em caixa completa e a linha de resumo (quantidade + bolinhas por status); “Mostrar mais / Mostrar menos” abre só a semana pedida; clicar no dia lista todas as demandas abaixo do calendário, uma embaixo da outra, em largura total. No cadastro, a Categorização fica numa caixa própria no topo (com Pauta quente/fria), seguida de 1 Identificação e Data, 2 Prioridade e Status (os quatro níveis, marcados sozinhos pela data), 3 Designação e 4 Briefing. Respostas de Formulários podem ser excluídas (migração `012_excluir_formularios.sql`). Relatórios saíram do menu do perfil e ficam no botão “Relatórios” do topo.
+
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 
 **Portal público** — `https://cohabminas.github.io/Sistema-de-Planejamento-Editorial-e-Gest-o-de-Pautas-Ascom-Cohab-Minas/pautas/`
