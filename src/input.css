@@ -651,3 +651,93 @@ fieldset:disabled .canal-add, fieldset:disabled .fmt-add { display: none; }
 .novo-item-x { color: rgb(var(--c-medium)); }
 .novo-item-x:hover { background: rgb(var(--c-bg)); }
 .novo-item.is-busy { opacity: .6; pointer-events: none; }
+
+/* ================================================================== v3.3 · movimento e microinterações */
+/* Curvas de mola (estilo iOS): sobra discreta, sem "quicar" demais. */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.3, .64, 1);
+  --spring-pop: cubic-bezier(.34, 1.56, .64, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.04, 0.138, 0.266, 0.403, 0.536, 0.657, 0.76, 0.844, 0.911, 0.96, 0.995, 1.017, 1.031, 1.037, 1.038, 1.036, 1.032, 1.027, 1.022, 1.017, 1.012, 1.009, 1.005, 1.003, 1.001, 1);
+    --spring-pop: linear(0, 0.048, 0.167, 0.322, 0.488, 0.645, 0.783, 0.895, 0.98, 1.038, 1.074, 1.091, 1.095, 1.088, 1.076, 1.061, 1.045, 1.031, 1.018, 1.008, 1.001, 0.995, 0.992, 0.991, 0.993, 0.996, 0.999, 1);
+  }
+}
+
+/* Menus, submenus, avisos e caixinhas: entrada com mola, saída curta */
+:where([data-dropdown-menu], .notif-panel, .legend-tip) {
+  transform-origin: top right;
+  transition: opacity .2s var(--ease-out), scale .34s var(--spring), translate .34s var(--spring), display .34s allow-discrete;
+}
+:where([data-dropdown-menu], .notif-panel, .legend-tip).hidden {
+  opacity: 0; scale: .96; translate: 0 -4px; pointer-events: none;
+  transition-duration: .14s, .16s, .16s, .16s; transition-timing-function: ease-in;
+}
+@starting-style {
+  :where([data-dropdown-menu], .notif-panel, .legend-tip):not(.hidden) { opacity: 0; scale: .96; translate: 0 -4px; }
+}
+.legend-tip { transform-origin: top left; }
+
+/* Janelas (modais): fundo esmaece, caixa sobe com mola */
+[data-modal] { transition: opacity .26s var(--ease-out), display .3s allow-discrete; }
+[data-modal].hidden { opacity: 0; pointer-events: none; transition-duration: .18s; }
+@starting-style { [data-modal]:not(.hidden) { opacity: 0; } }
+[data-modal] > * { transition: scale .44s var(--spring), translate .44s var(--spring), opacity .26s var(--ease-out); }
+[data-modal].hidden > * { scale: .97; translate: 0 8px; opacity: 0; transition-duration: .18s; transition-timing-function: ease-in; }
+@starting-style { [data-modal]:not(.hidden) > * { scale: .96; translate: 0 14px; opacity: 0; } }
+
+/* Abas e áreas internas: troca com leve subida */
+:where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #prioConfigBox, #rsActionPanel > *) {
+  transition: opacity .3s var(--ease-out), translate .46s var(--spring);
+}
+@starting-style {
+  :where([id^="view-"], [id^="sugPane-"], #logsContainer, #trashContainer, #prioConfigBox):not(.hidden) { opacity: 0; translate: 0 8px; }
+}
+
+/* Botões, abas e seletores: resposta ao toque e ao passar o mouse */
+:where(button, [role="button"], .btn-primary, .btn-dark, .rs-btn, .tab-btn, .choice-chip, .modal-status-btn, .canal-chip-box, .fmt-chip span, label.cursor-pointer > div) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+  transition-duration: .22s;
+  transition-timing-function: var(--ease-out);
+}
+:where(button, [role="button"]):not(:disabled):active,
+:where(.choice-chip, .canal-chip-box, .fmt-chip span, .modal-status-btn):active { scale: .965; transition-duration: .08s; }
+:where(.canal-chip, .fmt-chip, label.cursor-pointer):active > :where(.canal-chip-box, span, div) { scale: .965; transition-duration: .08s; }
+:where(input, select, textarea) { transition: border-color .2s var(--ease-out), box-shadow .2s var(--ease-out), background-color .2s var(--ease-out); }
+
+/* Seleção elástica (categoria, formato, classificação, status) */
+@keyframes mi-pop { 0% { scale: .9; } 55% { scale: 1.045; } 100% { scale: 1; } }
+.mi-pop { animation: mi-pop .46s var(--spring-pop) both; }
+
+/* Cartões: leve elevação ao passar o mouse */
+.cal-full-card, .day-wide-card, .rs-row { transition: box-shadow .25s var(--ease-out), translate .3s var(--spring), border-color .2s var(--ease-out), background-color .2s var(--ease-out); }
+@media (hover: hover) {
+  .cal-full-card:hover, .day-wide-card:hover { translate: 0 -1px; box-shadow: 0 6px 16px -10px rgb(0 0 0 / .28); }
+  .rs-row:hover { translate: 0 -1px; }
+}
+.cal-summary, .cal-more, .cal-dot { transition: background-color .2s var(--ease-out), box-shadow .2s var(--ease-out), scale .3s var(--spring); }
+.cal-more i { transition: rotate .3s var(--spring); }
+.cal-cell { transition: background-color .25s var(--ease-out), box-shadow .25s var(--ease-out); }
+
+/* Dia escolhido: o destaque acende no novo dia e apaga no anterior */
+@keyframes mi-sel { from { background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1px transparent; } }
+@keyframes mi-unsel { from { background-color: rgb(var(--c-terracotta-light) / .4); box-shadow: inset 0 0 0 1px rgb(184 66 49 / .4); } }
+@keyframes mi-num { 0% { scale: .85; } 60% { scale: 1.08; } 100% { scale: 1; } }
+.cal-cell.mi-sel { animation: mi-sel .38s var(--ease-out); }
+.cal-cell.mi-unsel { animation: mi-unsel .38s var(--ease-out); }
+.cal-cell.mi-sel .cal-cell-head > div > span:first-child { display: inline-block; animation: mi-num .42s var(--spring-pop); }
+
+/* Avisos (toasts) */
+@keyframes mi-toast-in { from { opacity: 0; translate: 0 14px; scale: .96; } }
+.mi-toast { animation: mi-toast-in .46s var(--spring) both; transition: opacity .26s ease-in, translate .26s ease-in, scale .26s ease-in; }
+.mi-toast.is-leaving { opacity: 0; translate: 0 8px; scale: .97; }
+
+/* Dicas (tooltip) */
+.app-tooltip { transition: opacity .16s var(--ease-out), transform .26s var(--spring); }
+
+/* Quem pede menos movimento no sistema não vê animações */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
