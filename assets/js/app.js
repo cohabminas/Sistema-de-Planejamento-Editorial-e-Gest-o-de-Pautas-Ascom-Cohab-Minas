@@ -1577,7 +1577,7 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
     <p class="cal-full-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" data-tip="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
     <p class="cal-full-line font-semibold"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria || 'Sem editoria')}</span></p>
     <p class="cal-full-line">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : '<span class="truncate opacity-70">Sem formato</span>'}${canais.length ? `<span class="card-canais">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="card-canais-mais">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>
-    <div class="cal-full-foot card-foot border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'}">
+    <div class="cal-full-foot card-foot">
       ${statusControl}
       ${endIcons}
     </div>`;
