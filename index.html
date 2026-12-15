@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.4.4" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.5.0" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -358,12 +358,14 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-cohab-border">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold text-cohab-graphite flex items-center gap-2"><i class="fa-solid fa-arrow-down-wide-short text-cohab-terracotta"></i> Prioridades de Produção</h2>
-            <p class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento. A prioridade é calculada sozinha pelos dias que faltam até a data prevista e muda na virada do dia. Ao marcar como Publicado, vão para Realizados.</p>
+            <p id="prioResumo" class="text-xs text-cohab-medium mt-0.5">Conteúdos em andamento, da maior para a menor prioridade. Ao marcar como Publicado, vão para Realizados.</p>
           </div>
-          <button type="button" id="prioConfigBtn" onclick="togglePrioConfig()" aria-expanded="false" aria-controls="prioConfigBox" class="h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition self-start sm:self-auto"><i class="fa-solid fa-sliders text-cohab-medium"></i> Faixas de prioridade</button>
+          <button type="button" id="prioConfigBtn" data-requires="admin-role" onclick="openPrioConfig()" class="hidden h-9 px-3 rounded-xl border border-cohab-border bg-surface hover:bg-cohab-bg text-cohab-graphite text-xs font-bold inline-flex items-center gap-1.5 transition self-start sm:self-auto"><i class="fa-solid fa-sliders text-cohab-medium"></i> Configurar prioridades</button>
         </div>
-        <div id="prioConfigBox" class="hidden mt-4"></div>
-        <div id="hierarchyStatusFilter" class="mt-4 flex flex-wrap gap-1.5"></div>
+        <div class="mt-4 flex flex-col gap-2">
+          <div id="hierarchyStatusFilter" class="flex flex-wrap gap-1.5"></div>
+          <div id="hierarchyPrioFilter" class="flex flex-wrap gap-1.5"></div>
+        </div>
         <div id="hierarchyList" class="mt-3 space-y-3"></div>
       </div>
     </div>
@@ -764,10 +766,42 @@
   </div>
 
   <!-- Pauta -->
-  <div id="pautaModal" data-modal class="fixed inset-0 bg-black/50 backdrop-blur-xs z-40 hidden items-center justify-center p-3 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="bg-surface rounded-2xl shadow-2xl max-w-2xl w-full border border-cohab-border overflow-hidden my-auto">
-      <div class="h-1.5 w-full bg-cohab-terracotta"></div>
-      <div class="bg-surface border-b border-cohab-border px-5 py-3 flex items-center justify-between">
+  <!-- AÇÕES RÁPIDAS (botão direito / pressionar e segurar numa demanda) -->
+  <div id="ctxMenu" data-dropdown-menu data-dropdown-root class="ctx-menu hidden" role="menu" aria-label="Ações da demanda"></div>
+  <div id="ctxPickerVeu" class="ctxp-veu hidden"></div>
+  <div id="ctxPicker" class="ctxp hidden" role="dialog" aria-modal="true" aria-label="Escolher data"></div>
+
+  <!-- CONFIGURAÇÃO DE PRIORIDADES (administradores) -->
+  <div id="prioConfigModal" data-modal class="modal-wrap fixed inset-0 bg-black/50 backdrop-blur-xs z-40 hidden items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="prioCfgTitle">
+    <div class="modal-card max-w-2xl">
+      <div class="h-1.5 w-full bg-cohab-terracotta shrink-0"></div>
+      <div class="bg-surface border-b border-cohab-border px-5 py-3 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-cohab-terracottaLight text-cohab-terracotta flex items-center justify-center"><i class="fa-solid fa-sliders text-xs"></i></div>
+          <div>
+            <h3 id="prioCfgTitle" class="font-extrabold text-sm sm:text-base text-cohab-graphite leading-tight">Configurar prioridades</h3>
+            <p class="text-[11px] text-cohab-medium">Vale para toda a equipe: cartões, legenda, filtros e relatórios</p>
+          </div>
+        </div>
+        <button type="button" onclick="closePrioConfig()" class="modal-x" aria-label="Fechar"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <div id="prioCfgBody" class="modal-body p-4 sm:p-5 bg-cohab-subtle space-y-4"></div>
+      <div class="modal-foot">
+        <div class="foot-sec">
+          <button type="button" id="prioCfgReset" onclick="restaurarPrioConfig()" class="foot-btn"><i class="fa-solid fa-rotate-left"></i><span>Restaurar padrão</span></button>
+        </div>
+        <div class="foot-main">
+          <button type="button" onclick="closePrioConfig()" class="foot-btn">Cancelar</button>
+          <button type="button" id="prioCfgSave" onclick="salvarPrioConfig()" class="btn-primary foot-btn-primary">Salvar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pautaModal" data-modal class="modal-wrap fixed inset-0 bg-black/50 backdrop-blur-xs z-40 hidden items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card max-w-2xl">
+      <div class="h-1.5 w-full bg-cohab-terracotta shrink-0"></div>
+      <div class="bg-surface border-b border-cohab-border px-5 py-3 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-xl bg-cohab-terracottaLight text-cohab-terracotta flex items-center justify-center"><i class="fa-solid fa-pen-to-square text-xs"></i></div>
           <div>
@@ -778,7 +812,8 @@
         <button type="button" onclick="closePautaModal()" class="modal-x"><i class="fa-solid fa-xmark text-base"></i></button>
       </div>
 
-      <form id="pautaForm" onsubmit="savePauta(event)" class="p-4 sm:p-5 bg-cohab-subtle space-y-3 max-h-[82vh] overflow-y-auto">
+      <form id="pautaForm" onsubmit="savePauta(event)" class="pauta-form">
+        <div id="pautaFormBody" class="modal-body p-4 sm:p-5 bg-cohab-subtle space-y-3">
         <input type="hidden" id="pautaId" />
         <input type="hidden" id="fromSuggestionId" />
         <input type="hidden" id="fromRespostaId" />
@@ -894,15 +929,16 @@
         </fieldset>
 
         <p id="pautaMetaInfo" class="hidden text-[10.5px] text-cohab-medium text-right"></p>
+        </div>
 
-        <div class="pt-1 flex items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="deletePautaBtn" onclick="deleteCurrentPauta()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-cohab-terracotta bg-surface border border-cohab-terracotta/30 hover:bg-cohab-terracotta hover:text-white transition items-center gap-1.5"><i class="fa-regular fa-trash-can"></i> Excluir</button>
-            <button type="button" id="movePautaSugBtn" onclick="movePautaToSuggestions()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-cohab-graphite bg-surface border border-cohab-border hover:bg-cohab-bg transition items-center gap-1.5"><i class="fa-regular fa-lightbulb"></i> Mover para Sugestões</button>
+        <div class="modal-foot pauta-foot">
+          <div class="foot-sec">
+            <button type="button" id="deletePautaBtn" onclick="deleteCurrentPauta()" class="foot-btn foot-btn-danger hidden"><i class="fa-regular fa-trash-can"></i><span>Excluir</span></button>
+            <button type="button" id="movePautaSugBtn" onclick="movePautaToSuggestions()" class="foot-btn hidden"><i class="fa-regular fa-lightbulb"></i><span class="sm:hidden">Para Sugestões</span><span class="hidden sm:inline">Mover para Sugestões</span></button>
           </div>
-          <div class="flex items-center gap-2 ml-auto">
-            <button type="button" onclick="closePautaModal()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-cohab-medium bg-surface border border-cohab-border hover:bg-cohab-bg transition" id="pautaCancelBtn">Cancelar</button>
-            <button type="submit" id="pautaSaveBtn" class="btn-primary px-5 py-2 text-xs sm:text-sm" title="Ctrl + Enter">Salvar Pauta</button>
+          <div class="foot-main">
+            <button type="button" onclick="closePautaModal()" class="foot-btn" id="pautaCancelBtn">Cancelar</button>
+            <button type="submit" id="pautaSaveBtn" class="btn-primary foot-btn-primary" title="Ctrl + Enter">Salvar Pauta</button>
           </div>
         </div>
       </form>
@@ -929,11 +965,13 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.4.4"></script>
-  <script src="assets/js/canais.js?v=3.4.4"></script>
-  <script src="assets/js/app.js?v=3.4.4"></script>
-  <script src="assets/js/agenda.js?v=3.4.4"></script>
-  <script src="assets/js/pautas-admin.js?v=3.4.4"></script>
-  <script src="assets/js/motion.js?v=3.4.4"></script>
+  <script src="assets/js/config.js?v=3.5.0"></script>
+  <script src="assets/js/canais.js?v=3.5.0"></script>
+  <script src="assets/js/app.js?v=3.5.0"></script>
+  <script src="assets/js/agenda.js?v=3.5.0"></script>
+  <script src="assets/js/pautas-admin.js?v=3.5.0"></script>
+  <script src="assets/js/prioridades.js?v=3.5.0"></script>
+  <script src="assets/js/acoes-rapidas.js?v=3.5.0"></script>
+  <script src="assets/js/motion.js?v=3.5.0"></script>
 </body>
 </html>
