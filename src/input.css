@@ -990,3 +990,13 @@ input[type="date"].input-base::-webkit-calendar-picker-indicator { margin-left: 
 /* v3.5.4 · textos longos sem espaço (links, códigos) quebram dentro da caixa em vez de vazar */
 .break-words, .dw-brief, .dw-title, .leading-relaxed, .hrow-item { overflow-wrap: anywhere; }
 [id^="view-"] .flex-wrap > span:not(.shrink-0) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+
+/* v3.5.5 · descrição limitada a duas linhas; quando passa disso, um degradê suave apaga o fim da segunda linha */
+.texto-2l { max-height: 3.25em; overflow: hidden; }
+.texto-2l.is-cortado {
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 55%, transparent 98%);
+          mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 55%, transparent 98%);
+  -webkit-mask-size: 100% 50%, 100% 50%; mask-size: 100% 50%, 100% 50%;
+  -webkit-mask-position: top, bottom; mask-position: top, bottom;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
