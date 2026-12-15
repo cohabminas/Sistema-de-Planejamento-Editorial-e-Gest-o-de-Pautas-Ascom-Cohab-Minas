@@ -986,3 +986,7 @@ input[type="date"].input-base::-webkit-calendar-picker-indicator { margin-left: 
 /* v3.5.3 · ícones de destino não são mais cortados no topo: a linha não recorta, só o texto trunca */
 .cal-full-line { overflow: visible; }
 .cal-full-line > .truncate { min-width: 0; flex: 0 1 auto; }
+
+/* v3.5.4 · textos longos sem espaço (links, códigos) quebram dentro da caixa em vez de vazar */
+.break-words, .dw-brief, .dw-title, .leading-relaxed, .hrow-item { overflow-wrap: anywhere; }
+[id^="view-"] .flex-wrap > span:not(.shrink-0) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
