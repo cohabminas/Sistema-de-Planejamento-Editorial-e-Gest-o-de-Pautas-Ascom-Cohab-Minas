@@ -1926,7 +1926,7 @@ function renderSugCat() {
   if (sugCatItens === null) { box.innerHTML = '<p class="p-6 text-center text-xs text-cohab-medium"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Carregando…</p>'; return; }
   const filtro = $('sugCatFiltro')?.value || 'todos';
   const lista = sugCatItens.filter(i => filtro === 'todos' || i.tipo === filtro);
-  if (!lista.length) { box.innerHTML = emptyState('fa-wand-magic-sparkles', 'Nenhuma sugestão registrada.', 'Destinos e formatos digitados pelo “+” na Categorização aparecem aqui.'); return; }
+  if (!lista.length) { box.innerHTML = emptyState('fa-tag', 'Nenhuma sugestão registrada.', 'Destinos e formatos digitados pelo “+” na Categorização aparecem aqui.'); return; }
   const nomeDe = (id) => state.profiles.find(p => p.id === id)?.nome || '—';
   box.innerHTML = lista.map(i => {
     const c = CanaisCohab.info(i.canal);
@@ -1942,7 +1942,7 @@ function renderSugCat() {
       </div>
       <div class="flex items-center gap-3 shrink-0">
         <span class="text-[11px] text-cohab-medium"><strong class="text-cohab-graphite">${escapeHTML(nomeDe(i.por))}</strong> &bull; ${formatDateTimeBR(i.em)}</span>
-        ${can.admin() ? `<button type="button" class="sugcat-del" onclick="excluirSugCat('${i.tipo}', '${escapeHTML(i.ref)}')" aria-label="Excluir sugestão ${escapeHTML(i.nome)}" data-tip="Excluir sugestão"><i class="fa-regular fa-trash-can"></i></button>` : ''}
+        ${can.edit() ? `<button type="button" class="sugcat-del" onclick="excluirSugCat('${i.tipo}', '${escapeHTML(i.ref)}')" aria-label="Excluir sugestão ${escapeHTML(i.nome)}" data-tip="Excluir sugestão"><i class="fa-regular fa-trash-can"></i></button>` : ''}
       </div>
     </div>`;
   }).join('');
