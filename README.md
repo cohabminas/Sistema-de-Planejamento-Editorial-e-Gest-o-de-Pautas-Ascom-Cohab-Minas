@@ -63,7 +63,7 @@ Sistema de planejamento editorial e gestão de pautas da **Assessoria de Comunic
 
 **3.3.2** — a grade de destinos é fixa (11 destinos + “+” na 12ª posição). O destino ou formato criado pelo “+” vale só para aquela demanda e tem um “x” para tirar. As tabelas `canais_personalizados` e `formatos_personalizados` passam a guardar apenas o histórico de nomes já usados, que aparece como sugestão ao digitar (Tab ou → completa o nome).
 
-**3.4.0** — na aba Log, a seção **Sugestões de categorização** lista os destinos e formatos já usados (quem registrou e quando) e permite que administradores excluam cada um. A exclusão só tira o nome do preenchimento automático (Tab): a linha fica marcada como removida e as demandas já cadastradas continuam iguais. Se o nome for usado de novo, a sugestão volta. Migração `015_sugestoes_categorizacao.sql` (funções `sugestao_registrar` e `sugestao_excluir`; remoção física bloqueada). O campo de destino novo usa o cinza dos destinos personalizados.
+**3.4.0** — na aba Log, a seção **Sugestões de categorização** lista os destinos e formatos já usados (quem registrou e quando) e permite que editores e administradores excluam cada um (migração 016). A exclusão só tira o nome do preenchimento automático (Tab): a linha fica marcada como removida e as demandas já cadastradas continuam iguais. Se o nome for usado de novo, a sugestão volta. Migração `015_sugestoes_categorizacao.sql` (funções `sugestao_registrar` e `sugestao_excluir`; remoção física bloqueada). O campo de destino novo usa o cinza dos destinos personalizados.
 
 ## 🆕 Versão 3.0 — Portal de pautas, respostas recebidas e disparos programados
 

@@ -21,7 +21,7 @@
       if (t === 'escuro') document.documentElement.classList.add('dark');
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=3.4.2" />
+  <link rel="stylesheet" href="assets/css/app.css?v=3.4.3" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
 </head>
 <body class="bg-cohab-bg text-cohab-graphite font-sans antialiased min-h-screen" data-role="none">
@@ -450,7 +450,7 @@
             <div class="log-switch mt-3" role="tablist" aria-label="Histórico, lixeira ou sugestões de categorização">
               <button type="button" role="tab" data-log-view="historico" onclick="setLogView('historico')"><i class="fa-solid fa-list-ul"></i> Histórico</button>
               <button type="button" role="tab" data-log-view="lixeira" onclick="setLogView('lixeira')"><i class="fa-regular fa-trash-can"></i> Lixeira <span id="trashCount" class="sug-new-badge hidden"></span></button>
-              <button type="button" role="tab" data-log-view="sugestoes" onclick="setLogView('sugestoes')"><i class="fa-solid fa-wand-magic-sparkles"></i> Sugestões de categorização</button>
+              <button type="button" role="tab" data-log-view="sugestoes" onclick="setLogView('sugestoes')"><i class="fa-solid fa-tag"></i> Sugestões de categorização</button>
             </div>
           </div>
           <select id="sugCatFiltro" onchange="renderSugCat()" aria-label="Filtrar sugestões" class="hidden bg-cohab-bg text-cohab-graphite border border-cohab-border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none">
@@ -929,11 +929,11 @@
   </div>
 
   <script src="assets/vendor/supabase/supabase.js"></script>
-  <script src="assets/js/config.js?v=3.4.2"></script>
-  <script src="assets/js/canais.js?v=3.4.2"></script>
-  <script src="assets/js/app.js?v=3.4.2"></script>
-  <script src="assets/js/agenda.js?v=3.4.2"></script>
-  <script src="assets/js/pautas-admin.js?v=3.4.2"></script>
-  <script src="assets/js/motion.js?v=3.4.2"></script>
+  <script src="assets/js/config.js?v=3.4.3"></script>
+  <script src="assets/js/canais.js?v=3.4.3"></script>
+  <script src="assets/js/app.js?v=3.4.3"></script>
+  <script src="assets/js/agenda.js?v=3.4.3"></script>
+  <script src="assets/js/pautas-admin.js?v=3.4.3"></script>
+  <script src="assets/js/motion.js?v=3.4.3"></script>
 </body>
 </html>
