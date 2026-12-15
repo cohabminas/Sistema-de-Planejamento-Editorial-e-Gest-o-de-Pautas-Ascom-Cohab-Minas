@@ -982,3 +982,7 @@ input[type="date"].input-base::-webkit-calendar-picker-indicator { margin-left: 
 
 /* v3.5.2 · ícones de destino alinhados à direita com a borda do ladrilho de prioridade */
 .card-canais { gap: 4px; padding-right: 0; }
+
+/* v3.5.3 · ícones de destino não são mais cortados no topo: a linha não recorta, só o texto trunca */
+.cal-full-line { overflow: visible; }
+.cal-full-line > .truncate { min-width: 0; flex: 0 1 auto; }
