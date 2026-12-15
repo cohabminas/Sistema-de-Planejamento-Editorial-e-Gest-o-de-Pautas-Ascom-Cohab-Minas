@@ -647,8 +647,9 @@ fieldset:disabled .canal-add, fieldset:disabled .fmt-add { display: none; }
 .novo-item-input { flex: 1 1 auto; min-width: 0; width: 8rem; background: transparent; border: 0; outline: none; font-size: .75rem; font-weight: 600; color: rgb(var(--c-graphite)); }
 .novo-item-ok, .novo-item-x { flex-shrink: 0; width: 1.5rem; height: 1.5rem; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: .65rem; }
 .novo-item.novo-formato .novo-item-ok, .novo-item.novo-formato .novo-item-x { width: 1.3rem; height: 1.3rem; }
-.novo-item-ok { background: #B84231; color: #FFFFFF; }
-.novo-item-x { color: rgb(var(--c-medium)); }
+.novo-item-ok { background: transparent; color: #B84231; font-size: .7rem; }
+.novo-item-ok:hover { background: rgb(184 66 49 / .1); }
+.novo-item-x { color: rgb(var(--c-medium)); font-size: .7rem; }
 .novo-item-x:hover { background: rgb(var(--c-bg)); }
 .novo-item.is-busy { opacity: .6; pointer-events: none; }
 
@@ -757,7 +758,8 @@ fieldset:disabled .chip-x { display: none; }
 
 /* v3.3.3 · campo de formato novo na cor do destino */
 .novo-item.novo-formato { border-color: var(--canal, #B84231); box-shadow: 0 0 0 3px color-mix(in srgb, var(--canal, #B84231) 14%, transparent); }
-.novo-item.novo-formato .novo-item-ok { background: var(--canal, #B84231); }
+.novo-item.novo-formato .novo-item-ok { background: transparent; color: var(--canal, #B84231); }
+.novo-item.novo-formato .novo-item-ok:hover { background: color-mix(in srgb, var(--canal, #B84231) 12%, transparent); }
 .novo-item.novo-formato .novo-item-input::selection { background: color-mix(in srgb, var(--canal, #B84231) 18%, transparent); }
 .fmt-add-btn:focus-visible { outline-color: var(--canal, #B84231); }
 
@@ -770,7 +772,8 @@ fieldset:disabled .chip-x { display: none; }
 .log-switch { flex-wrap: wrap; max-width: 100%; }
 /* destino novo: o campo já usa o cinza que o destino vai ter */
 .novo-item.novo-destino { border-color: #64748B; box-shadow: 0 0 0 3px rgb(100 116 139 / .14); }
-.novo-item.novo-destino .novo-item-ok { background: #64748B; }
+.novo-item.novo-destino .novo-item-ok { background: transparent; color: #64748B; }
+.novo-item.novo-destino .novo-item-ok:hover { background: rgb(100 116 139 / .12); }
 .novo-item.novo-destino .novo-item-input::selection { background: rgb(100 116 139 / .18); }
 .canal-add-btn:hover { border-color: #64748B; color: #64748B; }
 
@@ -778,7 +781,8 @@ fieldset:disabled .chip-x { display: none; }
 :where([data-dropdown-menu]):not(.legend-pop) { transform-origin: top center; }
 [id^="statusMenu-"] { transform-origin: top left; }
 @keyframes mi-item { from { opacity: 0; translate: 0 -6px; } }
-:where([data-dropdown-menu]):not(.hidden) > * { animation: mi-item .36s var(--spring) both; }
+/* "backwards": terminada a animação não sobra transform (senão as dicas fixed da legenda ficam presas no item) */
+:where([data-dropdown-menu]):not(.hidden) > * { animation: mi-item .36s var(--spring) backwards; }
 :where([data-dropdown-menu]):not(.hidden) > :nth-child(2) { animation-delay: 30ms; }
 :where([data-dropdown-menu]):not(.hidden) > :nth-child(3) { animation-delay: 60ms; }
 :where([data-dropdown-menu]):not(.hidden) > :nth-child(4) { animation-delay: 90ms; }
