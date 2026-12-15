@@ -71,33 +71,97 @@ const TYPE_META = {
   QUENTE: { label: 'Pauta Quente', dotClass: 'bg-red-500', dotHex: '#EF4444', badgeClass: 'bg-surface border-cohab-border' },
   FRIA: { label: 'Pauta Fria', dotClass: 'bg-sky-400', dotHex: '#38BDF8', badgeClass: 'bg-surface border-cohab-border' }
 };
-// Prioridade: cores sólidas, em tons diferentes dos usados em classificação e status
-const PRIORITY_META = {
-  baixa:   { label: 'Baixa',   weight: 1, hex: '#1D4ED8', text: '#FFFFFF', icon: 'fa-angle-down' },
-  media:   { label: 'Média',   weight: 2, hex: '#EAB308', text: '#2B1D00', icon: 'fa-minus' },
-  alta:    { label: 'Alta',    weight: 3, hex: '#EA580C', text: '#1F0B00', icon: 'fa-angle-up' },
-  urgente: { label: 'Urgente', weight: 4, hex: '#B91C1C', text: '#FFFFFF', icon: 'fa-angles-up' }
+// =============================================================================
+// PRIORIDADE (configurável pelos administradores em Prioridades > Configurar)
+// Níveis do mais urgente ao menos urgente; o cálculo é o mesmo do banco
+// (public.prioridade_calcular, migração 017).
+// =============================================================================
+const PRIO_ICONES = {
+  'alerta':     { nome: 'Alerta (!)' },
+  'barras-1':   { nome: 'Barras (1)' },
+  'barras-2':   { nome: 'Barras (2)' },
+  'barras-3':   { nome: 'Barras (3)' },
+  'flag':       { nome: 'Bandeira', fa: 'fa-solid fa-flag' },
+  'bolt':       { nome: 'Raio', fa: 'fa-solid fa-bolt' },
+  'fire':       { nome: 'Chama', fa: 'fa-solid fa-fire' },
+  'clock':      { nome: 'Relógio', fa: 'fa-solid fa-clock' },
+  'arrow-up':   { nome: 'Seta para cima', fa: 'fa-solid fa-arrow-up' },
+  'arrow-down': { nome: 'Seta para baixo', fa: 'fa-solid fa-arrow-down' },
+  'star':       { nome: 'Estrela', fa: 'fa-solid fa-star' },
+  'circle':     { nome: 'Círculo', fa: 'fa-solid fa-circle' }
 };
-const PRIORITY_KEYS = ['baixa', 'media', 'alta', 'urgente'];
-// Prioridade automática pelos dias restantes até a data prevista.
-// Faixas padrão (hipótese a validar pela Ascom; ajustáveis em Prioridades › Faixas):
-// urgente até 1 dia (ou atrasada) · alta até 3 · média até 7 · baixa acima de 7.
-const PRIO_DEFAULT = { urgente_ate: 1, alta_ate: 3, media_ate: 7 };
-let prioConfig = { ...PRIO_DEFAULT };
+const PRIO_REGRAS_PADRAO = Object.freeze({
+  niveis: [
+    { id: 'urgente', nome: 'Urgente', cor: '#B91C1C', icone: 'alerta',   descricao: 'Para hoje, amanhã ou com prazo vencido', ate_dias: 1 },
+    { id: 'alta',    nome: 'Alta',    cor: '#EA580C', icone: 'barras-3', descricao: 'Prazo curto', ate_dias: 3 },
+    { id: 'media',   nome: 'Média',   cor: '#EAB308', icone: 'barras-2', descricao: 'Prazo moderado', ate_dias: 7 },
+    { id: 'baixa',   nome: 'Baixa',   cor: '#1D4ED8', icone: 'barras-1', descricao: 'Prazo folgado', ate_dias: null }
+  ],
+  usar_prazo: true, usar_classificacao: false, usar_manual: false,
+  quente_nivel: null, fria_nivel: null,
+  precedencia: 'mais_urgente', ordem: ['manual', 'classificacao', 'prazo'],
+  padrao: 'media'
+});
+const clonePrio = (r) => JSON.parse(JSON.stringify(r));
+let prioRegras = clonePrio(PRIO_REGRAS_PADRAO);
+let PRIORITY_META = {};
+let PRIORITY_KEYS = [];   // do menos urgente ao mais urgente
+
+// Contraste: texto escuro em cores claras (amarelo), branco nas demais
+function prioLuz(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const prioTexto = (hex) => prioLuz(hex) > 0.42 ? '#1F1A0A' : '#FFFFFF';
+// Cor das barras/ícones sobre fundo claro: escurece um pouco as cores muito claras
+function prioTinta(hex) {
+  if (prioLuz(hex) <= 0.42) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.round(v * 0.72).toString(16).padStart(2, '0')).join('');
+}
+
+function aplicarRegrasPrioridade(regras) {
+  const r = regras && Array.isArray(regras.niveis) && regras.niveis.length >= 2 ? regras : PRIO_REGRAS_PADRAO;
+  prioRegras = { ...clonePrio(PRIO_REGRAS_PADRAO), ...clonePrio(r) };
+  const total = prioRegras.niveis.length;
+  PRIORITY_META = {};
+  prioRegras.niveis.forEach((n, i) => {
+    PRIORITY_META[n.id] = { label: n.nome, weight: total - i, hex: n.cor, text: prioTexto(n.cor), tinta: prioTinta(n.cor), icone: n.icone, descricao: n.descricao || '', ate_dias: n.ate_dias, ordem: i };
+  });
+  PRIORITY_KEYS = prioRegras.niveis.map(n => n.id).reverse();
+}
+aplicarRegrasPrioridade(PRIO_REGRAS_PADRAO);
+
 function diasAte(iso) {
   if (!iso) return null;
   const [y, m, d] = iso.split('-').map(Number);
   const t = new Date(); const hoje = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
   return Math.round((Date.UTC(y, m - 1, d) - hoje) / 864e5);
 }
-function nivelPorData(iso) {
-  const d = diasAte(iso);
-  if (d === null) return 'media';
-  if (d <= prioConfig.urgente_ate) return 'urgente';
-  if (d <= prioConfig.alta_ate) return 'alta';
-  if (d <= prioConfig.media_ate) return 'media';
-  return 'baixa';
+/** Nível de uma pauta pelas regras configuradas: { data, tipo, nivel_manual } */
+function calcNivel({ data, tipo, nivel_manual } = {}) {
+  const r = prioRegras, ids = r.niveis.map(n => n.id);
+  let prazo = null, classe = null, manual = null;
+  if (r.usar_prazo && data) {
+    const d = Math.max(diasAte(data), 0);
+    prazo = (r.niveis.find(n => n.ate_dias === null || n.ate_dias === undefined || d <= n.ate_dias) || r.niveis[r.niveis.length - 1]).id;
+  }
+  if (r.usar_classificacao) {
+    const c = tipo === 'QUENTE' ? r.quente_nivel : tipo === 'FRIA' ? r.fria_nivel : null;
+    if (ids.includes(c)) classe = c;
+  }
+  if (r.usar_manual && ids.includes(nivel_manual)) manual = nivel_manual;
+  const cands = { manual, classificacao: classe, prazo };
+  if (r.precedencia === 'ordem') {
+    for (const k of r.ordem || ['manual', 'classificacao', 'prazo']) if (cands[k]) return cands[k];
+  } else {
+    const achados = [manual, classe, prazo].filter(Boolean);
+    if (achados.length) return achados.sort((a, b) => ids.indexOf(a) - ids.indexOf(b))[0];
+  }
+  return ids.includes(r.padrao) ? r.padrao : ids[ids.length - 1];
 }
+const nivelPorData = (iso) => calcNivel({ data: iso });
 function prazoTexto(iso) {
   const d = diasAte(iso);
   if (d === null) return '';
@@ -106,22 +170,42 @@ function prazoTexto(iso) {
   if (d === 1) return 'vence amanhã';
   return `faltam ${d} dias`;
 }
-const faixasTexto = () => `Urgente: até ${prioConfig.urgente_ate} dia(s) ou atrasada · Alta: até ${prioConfig.alta_ate} dias · Média: até ${prioConfig.media_ate} dias · Baixa: mais de ${prioConfig.media_ate} dias`;
-const prioOf = (p) => PRIORITY_META[p?.nivel] ? p.nivel : 'media';
-const prioWeight = (p) => PRIORITY_META[prioOf(p)].weight;
+/** Faixa de prazo de um nível em texto curto ("até 1 dia", "2 a 3 dias", "mais de 7 dias") */
+function faixaNivel(id) {
+  const ns = prioRegras.niveis, i = ns.findIndex(n => n.id === id);
+  if (i < 0) return '';
+  const ate = ns[i].ate_dias, antes = i > 0 ? ns[i - 1].ate_dias : null;
+  if (ate === null || ate === undefined) return antes === null ? 'qualquer prazo' : `mais de ${antes} dia${antes === 1 ? '' : 's'}`;
+  if (i === 0) return ate === 0 ? 'hoje ou atrasada' : `até ${ate} dia${ate === 1 ? '' : 's'} ou atrasada`;
+  return antes + 1 === ate ? `${ate} dia${ate === 1 ? '' : 's'}` : `${antes + 1} a ${ate} dias`;
+}
+const criteriosTexto = () => {
+  const r = prioRegras, partes = [];
+  if (r.usar_prazo) partes.push('pelo prazo de entrega');
+  if (r.usar_classificacao) partes.push('pela classificação (quente/fria)');
+  if (r.usar_manual) partes.push('por escolha manual na pauta');
+  return partes.length ? `Definida ${partes.join(', ').replace(/, ([^,]*)$/, ' e $1')}.` : '';
+};
+const faixasTexto = () => prioRegras.usar_prazo ? prioRegras.niveis.map(n => `${n.nome}: ${faixaNivel(n.id)}`).join(' · ') : criteriosTexto();
+const prioOf = (p) => PRIORITY_META[p?.nivel] ? p.nivel : calcNivel(p || {});
+const prioWeight = (p) => PRIORITY_META[prioOf(p)]?.weight || 0;
+const prioEstilo = (k) => { const m = PRIORITY_META[k]; return m ? `--prio:${m.hex};--prio-text:${m.text};--prio-tinta:${m.tinta}` : ''; };
 /** Etiqueta de prioridade (preenchimento integral + tooltip). size: 'sm' | 'md' */
 function priorityTag(nivel, size = 'md') {
-  const k = PRIORITY_META[nivel] ? nivel : 'media';
+  const k = PRIORITY_META[nivel] ? nivel : PRIORITY_KEYS[0];
   const m = PRIORITY_META[k];
-  return `<span class="prio-tag prio-tag-${size} prio-${k}" data-tip="Prioridade ${m.label.toLowerCase()}" aria-label="Prioridade ${m.label}" role="img">${m.label}</span>`;
+  return `<span class="prio-tag prio-tag-${size} prio-cor" style="${prioEstilo(k)}" data-tip="Prioridade ${escapeHTML(m.label.toLowerCase())}" aria-label="Prioridade ${escapeHTML(m.label)}" role="img">${escapeHTML(m.label)}</span>`;
 }
-/** Ícone compacto de prioridade: barras de sinal (1, 2 ou 3) ou alerta para urgente. Forma + cor + tooltip. */
+/** Ícone compacto de prioridade: barras, alerta (!) ou ícone escolhido, na cor do nível. Forma + cor + tooltip. */
 function priorityIcon(nivel) {
-  const k = PRIORITY_META[nivel] ? nivel : 'media';
-  const label = `Prioridade ${PRIORITY_META[k].label.toLowerCase()}`;
-  if (k === 'urgente') return `<span class="prio-icon prio-icon-urgente" data-tip="${label}" role="img" aria-label="${label}">!</span>`;
-  const lit = { baixa: 1, media: 2, alta: 3 }[k];
-  return `<span class="prio-icon prio-bars prio-bars-${k}" data-tip="${label}" role="img" aria-label="${label}">${[1, 2, 3].map(i => `<span class="${i <= lit ? 'on' : ''}"></span>`).join('')}</span>`;
+  const k = PRIORITY_META[nivel] ? nivel : PRIORITY_KEYS[0];
+  const m = PRIORITY_META[k];
+  const label = `Prioridade ${escapeHTML(m.label.toLowerCase())}`;
+  const base = `data-tip="${label}" role="img" aria-label="${label}" style="${prioEstilo(k)}"`;
+  if (m.icone === 'alerta') return `<span class="prio-icon prio-icon-box" ${base}>!</span>`;
+  const barras = /^barras-(\d)$/.exec(m.icone);
+  if (barras) return `<span class="prio-icon prio-bars" ${base}>${[1, 2, 3].map(i => `<span class="${i <= +barras[1] ? 'on' : ''}"></span>`).join('')}</span>`;
+  return `<span class="prio-icon prio-icon-box prio-icon-fa" ${base}><i class="${(PRIO_ICONES[m.icone] || PRIO_ICONES.flag).fa}"></i></span>`;
 }
 /** Chama (quente, em destaque) ou floco de neve (fria, discreto) antes do título. */
 const hotIcon = (tipo) => tipo === 'QUENTE'
@@ -723,7 +807,8 @@ function mapPauta(row) {
     data: row.data,
     tipo: row.tipo,
     prioridade: row.prioridade,
-    nivel: nivelPorData(row.data),
+    nivel_manual: row.nivel_manual || null,
+    nivel: calcNivel({ data: row.data, tipo: row.tipo, nivel_manual: row.nivel_manual }),
     canais: Array.isArray(row.canais) ? row.canais : [],
     criado_por_nome: row.criado_por_nome || '',
     status: normalizeLegacyStatus(row.status),
@@ -748,13 +833,13 @@ async function loadAll() {
       sb.from('logs').select('*').order('created_at', { ascending: false }).limit(500),
       sb.from('profiles').select('id, nome, email, role, ativo, created_at').order('nome', { ascending: true }),
       sb.from('editorias').select('nome').order('nome', { ascending: true }),
-      sb.from('config_prioridade').select('urgente_ate, alta_ate, media_ate').eq('id', 1).maybeSingle(),
+      sb.from('config_prioridade').select('regras').eq('id', 1).maybeSingle(),
       sb.from('canais_personalizados').select('id, nome, removida_em').order('created_at', { ascending: true }),
       sb.from('formatos_personalizados').select('canal, nome, removida_em').order('created_at', { ascending: true })
     ]);
     const firstErr = [p, s, l, pr, ed].find(r => r.error)?.error;
     if (firstErr) throw firstErr;
-    if (!cp.error && cp.data) prioConfig = { ...PRIO_DEFAULT, ...cp.data };
+    aplicarRegrasPrioridade(!cp.error && cp.data ? cp.data.regras : null);
     // destinos e formatos criados pela equipe (se a tabela ainda não existir, segue só com os padrão)
     CanaisCohab.definirPersonalizados(cpers.error ? [] : cpers.data, fpers.error ? [] : fpers.data);
 
@@ -1480,18 +1565,21 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
     </div>` : `
     <span class="${compact ? 'cal-card-status h-5' : cellMode ? 'cal-full-status h-5' : 'h-6'} inline-flex items-center text-[9px] xl:text-[9.5px] font-bold rounded-md px-1.5 border ${statusInfo.badgeClass} truncate">${escapeHTML(pauta.status)}</span>`;
 
+  // Fim da linha de baixo: responsáveis e prioridade em "ladrilhos" do mesmo tamanho,
+  // alinhados à mesma borda direita dos ícones de destino
+  const tile = compact ? 'card-tile card-tile-sm' : 'card-tile';
   const endIcons = `
-      <span data-tip="${escapeHTML(assigneeTitle)}" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} px-1 inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-[9px] font-extrabold leading-none whitespace-nowrap text-cohab-graphite">${escapeHTML(primaryInitials)}${extra}</span>
-      ${isPublished ? `<span data-tip="Conteúdo publicado" class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center rounded-md border border-cohab-border bg-surface text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="${compact ? 'h-5 min-w-5' : 'h-6 min-w-6'} inline-flex items-center justify-center">${priorityIcon(pauta.nivel)}</span>`}`;
+      <span data-tip="${escapeHTML(assigneeTitle)}" class="${tile} card-tile-resp">${escapeHTML(primaryInitials)}${extra ? `<span class="card-tile-mais">${extra.trim()}</span>` : ''}</span>
+      ${isPublished ? `<span data-tip="Conteúdo publicado" class="${tile} text-emerald-600"><i class="fa-solid fa-check text-[8px]"></i></span>` : `<span class="${tile} card-tile-prio">${priorityIcon(prioOf(pauta))}</span>`}`;
 
   if (cellMode) {
     card.innerHTML = `
     <p class="cal-full-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}" data-tip="${escapeHTML(pauta.titulo)}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
     <p class="cal-full-line font-semibold"><i class="fa-solid fa-tag text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.editoria || 'Sem editoria')}</span></p>
-    <p class="cal-full-line">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : '<span class="truncate opacity-70">Sem formato</span>'}${canais.length ? `<span class="inline-flex items-center gap-1 ml-auto pl-1 shrink-0">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="text-[9px] font-bold">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>
-    <div class="cal-full-foot border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'} flex items-center justify-between gap-1 w-full min-w-0">
+    <p class="cal-full-line">${pauta.formato ? `<i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70 shrink-0"></i><span class="truncate">${escapeHTML(pauta.formato)}</span>` : '<span class="truncate opacity-70">Sem formato</span>'}${canais.length ? `<span class="card-canais">${canais.slice(0, 3).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 3 ? `<span class="card-canais-mais">+${canais.length - 3}</span>` : ''}</span>` : ''}</p>
+    <div class="cal-full-foot card-foot border-t ${isPastDay ? 'border-cohab-border' : 'border-cohab-border/70'}">
       ${statusControl}
-      <div class="flex items-center justify-end gap-1 ml-auto shrink-0">${endIcons}</div>
+      ${endIcons}
     </div>`;
     return card;
   }
@@ -1507,7 +1595,7 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
       </div>
       <div class="dw-actions">
         ${statusControl}
-        ${isPublished ? `<span class="h-6 px-2 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-bold"><i class="fa-solid fa-check text-[9px]"></i>Publicado</span>` : priorityTag(pauta.nivel, 'md')}
+        ${isPublished ? `<span class="h-6 px-2 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-bold"><i class="fa-solid fa-check text-[9px]"></i>Publicado</span>` : priorityTag(prioOf(pauta), 'md')}
       </div>
     </div>
     <div class="dw-grid">
@@ -1538,10 +1626,10 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
   if (compact) {
     card.innerHTML = `
       <p class="cal-card-title ${isPastDay ? 'text-cohab-graphite' : 'text-cohab-graphiteDark'} ${isPublished ? 'line-through text-cohab-medium' : ''}">${hotIcon(pauta.tipo).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(pauta.titulo)}</p>
-      <div class="cal-card-foot">
+      <div class="cal-card-foot card-foot ${canais.length ? 'tem-canais' : ''}">
         ${statusControl}
-        ${canais.length ? `<span class="cal-card-canais">${canais.slice(0, 2).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 2 ? `<span class="text-[9px] font-bold text-cohab-medium">+${canais.length - 2}</span>` : ''}</span>` : ''}
-        <span class="ml-auto inline-flex items-center gap-1 shrink-0">${endIcons}</span>
+        ${canais.length ? `<span class="cal-card-canais">${canais.slice(0, 2).map(id => CanaisCohab.icone(id)).join('')}${canais.length > 2 ? `<span class="card-canais-mais">+${canais.length - 2}</span>` : ''}</span>` : ''}
+        ${endIcons}
       </div>`;
     return card;
   }
@@ -1552,9 +1640,9 @@ function buildCalendarCard(pauta, isPastDay, editable, mode = 'full') {
       ${pauta.formato ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-clapperboard text-[8px] text-cohab-graphite/70"></i>${escapeHTML(pauta.formato)}</span>` : ''}
       ${canais.length ? `<span class="inline-flex flex-wrap items-center gap-1">${canais.map(id => CanaisCohab.selo(id)).join('')}</span>` : ''}
     </div>
-    <div class="mt-2 pt-2 border-t border-cohab-border/70 flex flex-wrap items-center justify-between gap-1.5 w-full min-w-0">
+    <div class="mt-2 pt-2 border-t border-cohab-border/70 card-foot">
       ${statusControl}
-      <div class="flex items-center gap-1 ml-auto">${endIcons}</div>
+      ${endIcons}
     </div>`;
   return card;
 }
@@ -1569,35 +1657,7 @@ function orderedActive() {
 }
 
 function setHierarchyFilter(f) { state.hierarchyFilter = f; renderHierarchy(); }
-
-function togglePrioConfig() {
-  const box = $('prioConfigBox');
-  const open = box.classList.contains('hidden');
-  box.classList.toggle('hidden', !open);
-  $('prioConfigBtn').setAttribute('aria-expanded', String(open));
-  if (!open) return;
-  const edit = can.admin();
-  box.innerHTML = `<form id="prioConfigForm" class="rounded-2xl border border-cohab-border bg-cohab-bg/50 p-4 space-y-3" novalidate>
-    <p class="text-xs text-cohab-medium">A prioridade é calculada pelos dias que faltam até a data prevista. Pautas atrasadas ficam como urgentes. A classificação quente/fria é só uma categoria editorial e não muda a prioridade.</p>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      ${[['urgente_ate', 'Urgente: até (dias)'], ['alta_ate', 'Alta: até (dias)'], ['media_ate', 'Média: até (dias)']].map(([k, l]) => `
-        <div><label for="pc_${k}" class="label-caps">${l}</label><input id="pc_${k}" type="number" min="0" max="180" step="1" class="input-base bg-surface" value="${prioConfig[k]}" ${edit ? '' : 'disabled'} /></div>`).join('')}
-    </div>
-    <p class="text-[11px] text-cohab-medium">Acima do limite da média, a pauta fica com prioridade baixa. Faixas iniciais propostas para validação da Ascom: 1, 3 e 7 dias.</p>
-    ${edit ? '<div class="flex justify-end"><button type="submit" class="btn-primary h-9 px-4 text-xs"><i class="fa-regular fa-floppy-disk"></i> Salvar faixas</button></div>' : '<p class="text-[11px] text-cohab-medium"><i class="fa-solid fa-shield-halved mr-1"></i>Só administradores com verificação em 2 etapas alteram as faixas.</p>'}
-  </form>`;
-  $('prioConfigForm').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const v = { urgente_ate: +$('pc_urgente_ate').value, alta_ate: +$('pc_alta_ate').value, media_ate: +$('pc_media_ate').value };
-    if (![v.urgente_ate, v.alta_ate, v.media_ate].every(Number.isInteger) || !(v.urgente_ate >= 0 && v.urgente_ate < v.alta_ate && v.alta_ate < v.media_ate && v.media_ate <= 180)) {
-      showToast('Use números inteiros em ordem crescente: urgente < alta < média.', 'error'); return;
-    }
-    const btn = ev.submitter; setButtonLoading(btn, true, 'Salvando…');
-    const res = await dbRun(sb.from('config_prioridade').update(v).eq('id', 1).select().single(), 'Faixas de prioridade salvas.');
-    setButtonLoading(btn, false);
-    if (res.ok) { prioConfig = { ...PRIO_DEFAULT, ...v }; renderAll(); }
-  });
-}
+function setPrioFilter(k) { state.prioFilter = k; renderHierarchy(); }
 
 function renderHierarchy() {
   const list = $('hierarchyList');
@@ -1608,7 +1668,15 @@ function renderHierarchy() {
       ${f !== 'ALL' ? `<span class="status-dot inline-block w-2 h-2 rounded-full ${STATUS_META[f].dotClass} mr-1"></span>` : ''}${f === 'ALL' ? 'Todas' : f}
     </button>`).join('');
 
-  const activePautas = state.hierarchyFilter === 'ALL' ? allActive : allActive.filter(p => p.status === state.hierarchyFilter);
+  const pf = state.prioFilter && PRIORITY_META[state.prioFilter] ? state.prioFilter : 'ALL';
+  $('hierarchyPrioFilter').innerHTML = ['ALL', ...[...PRIORITY_KEYS].reverse()].map(k => `
+    <button type="button" onclick="setPrioFilter('${k}')" class="prio-filtro ${pf === k ? 'is-on' : ''}" ${k !== 'ALL' ? `style="${prioEstilo(k)}"` : ''} aria-pressed="${pf === k}">
+      ${k === 'ALL' ? '<i class="fa-solid fa-layer-group text-[10px]"></i>Todas as prioridades' : `${priorityIcon(k).replace(/ data-tip="[^"]*"/, '')}${escapeHTML(PRIORITY_META[k].label)}`}
+    </button>`).join('');
+  if ($('prioResumo')) $('prioResumo').textContent = `Conteúdos em andamento, da maior para a menor prioridade. ${criteriosTexto()} Ao marcar como Publicado, vão para Realizados.`;
+  const activePautas = allActive
+    .filter(p => state.hierarchyFilter === 'ALL' || p.status === state.hierarchyFilter)
+    .filter(p => pf === 'ALL' || prioOf(p) === pf);
   const editable = can.edit();
   list.innerHTML = '';
 
@@ -1623,24 +1691,22 @@ function renderHierarchy() {
     const assigneesLabel = formatAssigneesFull(pauta.responsavel);
     const overdue = pauta.data < tISO;
     const row = document.createElement('div');
+    row.setAttribute('data-pauta-card', pauta.id);
     row.className = `rounded-2xl border border-cohab-border border-l-4 ${statusInfo.borderClass} bg-surface p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs`;
+    const canaisH = CanaisCohab.normalizar(pauta.canais);
     row.innerHTML = `
-      <div class="flex items-start gap-3 min-w-0">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</h4>
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${overdue ? 'bg-red-50 text-red-700 border-red-200' : 'text-cohab-medium bg-cohab-bg border-cohab-border'}"><i class="fa-regular fa-calendar mr-1"></i>${formatDateBR(pauta.data)}</span>
-            ${assigneesLabel ? `<span class="text-[11px] font-bold text-cohab-graphite bg-cohab-bg px-2 py-0.5 rounded-md border border-cohab-border inline-flex items-center gap-1"><i class="fa-solid fa-users text-[9px] text-cohab-terracotta"></i>${escapeHTML(assigneesLabel)}</span>` : ''}
-          </div>
-          <div class="mt-1 flex flex-wrap items-center gap-3 text-xs text-cohab-medium">
-            ${pauta.editoria ? `<span><i class="fa-solid fa-tag text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.editoria)}</span>` : ''}
-            ${pauta.formato ? `<span><i class="fa-solid fa-clapperboard text-cohab-graphite/70 mr-1"></i>${escapeHTML(pauta.formato)}</span>` : ''}
-            ${canaisInline(pauta.canais)}
-          </div>
-          ${pauta.descricao ? `<p class="mt-1.5 text-xs text-cohab-medium leading-relaxed line-clamp-2">${escapeHTML(pauta.descricao)}</p>` : ''}
+      <div class="min-w-0 flex-1">
+        <h4 class="font-extrabold text-sm text-cohab-graphiteDark break-words min-w-0">${hotIcon(pauta.tipo)}${escapeHTML(pauta.titulo)}</h4>
+        <div class="hrow-meta">
+          <span class="hrow-item ${overdue ? 'is-late' : ''}"><i class="fa-regular fa-calendar"></i>${formatDateBR(pauta.data)}</span>
+          <span class="hrow-item"><i class="fa-solid fa-tag"></i>${escapeHTML(pauta.editoria || 'Sem editoria')}</span>
+          ${pauta.formato ? `<span class="hrow-item min-w-0"><i class="fa-solid fa-clapperboard"></i><span class="truncate">${escapeHTML(pauta.formato)}</span></span>` : ''}
+          ${canaisH.length ? `<span class="hrow-item hrow-canais">${canaisH.map(id => CanaisCohab.icone(id)).join('')}</span>` : ''}
+          <span class="hrow-item"><i class="fa-solid fa-users"></i>${assigneesLabel ? escapeHTML(assigneesLabel) : 'Sem designação'}</span>
         </div>
+        ${pauta.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed line-clamp-2">${escapeHTML(pauta.descricao)}</p>` : ''}
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-cohab-border">
+      <div class="hrow-actions">
         ${editable ? `
         <div class="relative flex items-center" data-dropdown-root>
           <button type="button" onclick="toggleCustomDropdown('prioStatusMenu-${pauta.id}', event)" class="h-8 inline-flex items-center gap-2 rounded-xl px-3 border ${statusInfo.badgeClass} text-xs font-bold whitespace-nowrap hover:border-cohab-graphite/40 transition">
@@ -1650,7 +1716,7 @@ function renderHierarchy() {
             ${Object.keys(STATUS_META).map(st => `<button type="button" onclick="quickChangeStatus('${pauta.id}', '${st}')" class="w-full px-3 py-1.5 text-left text-xs whitespace-nowrap ${pauta.status === st ? 'font-extrabold bg-cohab-bg' : 'font-semibold'} text-cohab-graphite hover:bg-cohab-bg flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full ${STATUS_META[st].dotClass}"></span>${st}</button>`).join('')}
           </div>
         </div>` : `<span class="h-8 inline-flex items-center gap-2 rounded-xl px-3 border ${statusInfo.badgeClass} text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${statusInfo.dotClass}"></span>${escapeHTML(pauta.status)}</span>`}
-        <span class="inline-flex items-center gap-1.5">${priorityTag(pauta.nivel, 'md')}<span class="text-[11px] font-semibold ${overdue ? 'text-red-700' : 'text-cohab-medium'}">${prazoTexto(pauta.data)}</span></span>
+        <span class="inline-flex items-center gap-1.5">${priorityTag(prioOf(pauta), 'md')}<span class="text-[11px] font-semibold ${overdue ? 'text-red-700' : 'text-cohab-medium'}">${prazoTexto(pauta.data)}</span></span>
         <button type="button" onclick="openPautaModal('${pauta.id}')" class="h-8 px-3 rounded-xl bg-cohab-bg hover:bg-cohab-border/70 text-cohab-graphite text-xs font-bold border border-cohab-border transition inline-flex items-center gap-1.5">
           <i class="fa-solid ${editable ? 'fa-pen' : 'fa-eye'}"></i> ${editable ? 'Editar' : 'Ver'}
         </button>
@@ -1704,6 +1770,7 @@ function renderCompleted() {
       list.insertAdjacentHTML('beforeend', `<div class="px-4 py-2 bg-cohab-bg text-[11px] font-extrabold uppercase tracking-wider text-cohab-graphite">${MONTH_NAMES[parseInt(m, 10) - 1]} ${y}</div>`);
     }
     const item = document.createElement('div');
+    item.setAttribute('data-pauta-card', pauta.id);
     item.className = 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-cohab-bg/40 transition';
     item.innerHTML = `
       <div class="flex items-start sm:items-center gap-3 min-w-0">
@@ -2050,23 +2117,37 @@ async function addManualLogNote(event) {
 // =============================================================================
 // MODAL DE PAUTA
 // =============================================================================
-// Prioridade do formulário: só leitura, calculada pela data prevista
+// Prioridade do formulário: calculada pelas regras configuradas. Com a escolha manual
+// ligada, quem edita pode fixar um nível (ou deixar "Automática").
+let modalNivelManual = null;
+function setModalNivelManual(v) { modalNivelManual = v || null; updateModalPriority(); }
 function updateModalPriority() {
   const box = $('pautaNivelAuto');
   if (!box) return;
   const iso = $('pautaData').value;
-  if (!iso) { box.innerHTML = '<span class="text-xs text-cohab-medium">Escolha a data prevista para calcular.</span>'; return; }
-  const k = nivelPorData(iso);
+  const tipo = document.querySelector('input[name="pautaTipo"]:checked')?.value || 'FRIA';
+  const r = prioRegras;
+  const manualLigado = r.usar_manual && can.edit() && !$('pautaFieldset').disabled;
+  if (!iso && r.usar_prazo && !modalNivelManual) { box.innerHTML = '<span class="text-xs text-cohab-medium">Escolha a data prevista para calcular.</span>'; return; }
+  const k = calcNivel({ data: iso, tipo, nivel_manual: modalNivelManual });
+  const auto = calcNivel({ data: iso, tipo, nivel_manual: null });
+  const ordem = [...PRIORITY_KEYS].reverse();
+  const cols = Math.min(ordem.length + (manualLigado ? 1 : 0), 5);
   box.innerHTML = `
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full" role="radiogroup" aria-label="Prioridade (automática)">
-      ${PRIORITY_KEYS.map(n => `
-        <label class="min-w-0 prio-auto-opt" data-tip="${n === k ? 'Prioridade atual, pela data prevista' : 'Muda sozinha conforme a data se aproxima'}">
-          <input type="radio" name="pautaNivelView" value="${n}" class="peer sr-only" ${n === k ? 'checked' : ''} disabled />
-          <div class="choice-chip prio-chip prio-chip-${n}">${priorityIcon(n).replace(/ data-tip="[^"]*"/, '')}<span class="truncate">${PRIORITY_META[n].label}</span></div>
+    <div class="prio-form-grid" style="--cols:${cols}" role="radiogroup" aria-label="Prioridade${manualLigado ? '' : ' (automática)'}">
+      ${manualLigado ? `
+        <label class="min-w-0" data-tip="Segue as regras (${escapeHTML(PRIORITY_META[auto].label)})">
+          <input type="radio" name="pautaNivelView" value="" class="peer sr-only" ${!modalNivelManual ? 'checked' : ''} onchange="setModalNivelManual(null)" />
+          <div class="choice-chip prio-chip prio-chip-auto"><i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i><span class="truncate">Automática</span></div>
+        </label>` : ''}
+      ${ordem.map(n => `
+        <label class="min-w-0 ${manualLigado ? '' : 'prio-auto-opt'}" data-tip="${escapeHTML(PRIORITY_META[n].descricao || PRIORITY_META[n].label)}">
+          <input type="radio" name="pautaNivelView" value="${n}" class="peer sr-only" ${manualLigado ? (modalNivelManual === n ? 'checked' : '') : (n === k ? 'checked' : '')} ${manualLigado ? `onchange="setModalNivelManual('${n}')"` : 'disabled'} />
+          <div class="choice-chip prio-chip" style="${prioEstilo(n)}">${priorityIcon(n).replace(/ data-tip="[^"]*"/, '')}<span class="truncate">${escapeHTML(PRIORITY_META[n].label)}</span></div>
         </label>`).join('')}
     </div>
-    <span class="text-xs font-semibold ${diasAte(iso) < 0 ? 'text-red-700' : 'text-cohab-graphite'}"><i class="fa-regular fa-clock mr-1"></i>${prazoTexto(iso)}</span>
-    <span class="text-[11px] text-cohab-medium">${faixasTexto()}</span>`;
+    ${iso ? `<span class="text-xs font-semibold ${diasAte(iso) < 0 ? 'text-red-700' : 'text-cohab-graphite'}"><i class="fa-regular fa-clock mr-1"></i>${prazoTexto(iso)}</span>` : ''}
+    <span class="text-[11px] text-cohab-medium">${manualLigado && modalNivelManual ? `Escolhida na pauta. Pelas regras seria ${escapeHTML(PRIORITY_META[auto].label)}.` : faixasTexto()}</span>`;
 }
 function setModalPriority() { updateModalPriority(); } // compatibilidade com o módulo de respostas
 
@@ -2273,8 +2354,8 @@ function renderPriorityLegend() {
   const row = (icon, text, hint = '') => `<li class="flex items-center gap-2"><span class="w-4 inline-flex justify-center shrink-0">${icon}</span><span class="font-semibold text-cohab-graphite">${text}</span>${hint ? `<span class="text-cohab-medium ml-auto">${hint}</span>` : ''}</li>`;
   const noTip = (html) => html.replace(/ data-tip="[^"]*"/, '');
   el.innerHTML = `
-    <p class="legend-title legend-title-info">Prioridade ${legendInfo('prio', 'Calculada pelos dias até a data prevista. A classificação quente/fria não muda a prioridade.')}</p>
-    <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), PRIORITY_META[k].label, { urgente: `até ${prioConfig.urgente_ate} dia(s)`, alta: `até ${prioConfig.alta_ate} dias`, media: `até ${prioConfig.media_ate} dias`, baixa: `+${prioConfig.media_ate} dias` }[k])).join('')}</ul>
+    <p class="legend-title legend-title-info">Prioridade ${legendInfo('prio', escapeHTML(criteriosTexto() + (prioRegras.usar_classificacao && prioRegras.quente_nivel && PRIORITY_META[prioRegras.quente_nivel] ? ` Pauta quente: ${PRIORITY_META[prioRegras.quente_nivel].label}.` : '') + (prioRegras.usar_classificacao && prioRegras.fria_nivel && PRIORITY_META[prioRegras.fria_nivel] ? ` Pauta fria: ${PRIORITY_META[prioRegras.fria_nivel].label}.` : '')))}</p>
+    <ul class="space-y-1.5">${[...PRIORITY_KEYS].reverse().map(k => row(noTip(priorityIcon(k)), escapeHTML(PRIORITY_META[k].label), escapeHTML(prioRegras.usar_prazo ? faixaNivel(k) : (PRIORITY_META[k].descricao || '')))).join('')}</ul>
     <p class="legend-title">Classificação</p>
     <ul class="space-y-1.5">
       ${row('<i class="fa-solid fa-fire hot-icon"></i>', 'Pauta quente', 'categoria editorial')}
@@ -2473,6 +2554,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaId').value = pauta.id;
     $('pautaTitulo').value = pauta.titulo;
     $('pautaData').value = pauta.data;
+    modalNivelManual = pauta.nivel_manual || null;
     renderCanaisChoices(pauta.canais);
     selectModalStatus(pauta.status);
     modalAssignees = [...pauta.responsavel];
@@ -2499,6 +2581,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
     $('pautaTitulo').value = '';
     $('pautaData').value = prefillDate || (currentYear === new Date().getFullYear() && currentMonth === new Date().getMonth()
       ? todayISO() : `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`);
+    modalNivelManual = null;
     renderCanaisChoices([]);
     selectModalStatus('A Fazer');
     modalAssignees = state.profile?.nome ? [state.profile.nome] : [];
@@ -2525,7 +2608,7 @@ function openPautaModal(pautaId = null, prefillDate = null) {
   if (editable) setTimeout(() => (pautaId ? $('pautaTitulo') : document.querySelector('input[name="pautaCanal"]'))?.focus(), 60);
 }
 
-function closePautaModal() { closeModal('pautaModal'); }
+function closePautaModal() { closeModal('pautaModal'); modalNivelManual = null; }
 
 async function savePauta(event) {
   event.preventDefault();
@@ -2538,7 +2621,8 @@ async function savePauta(event) {
   if (!titulo || !data) { showToast('Preencha título e data.', 'error'); return; }
 
   const tipo = document.querySelector('input[name="pautaTipo"]:checked')?.value || 'FRIA';
-  const nivel = nivelPorData(data); // automática (o banco recalcula do mesmo jeito)
+  const nivel_manual = prioRegras.usar_manual ? modalNivelManual : undefined;
+  const nivel = calcNivel({ data, tipo, nivel_manual: nivel_manual ?? null }); // o banco recalcula do mesmo jeito
   const status = $('pautaStatus').value;
   const canais = CanaisCohab.normalizar(getModalCanais());
   const formatos = getModalFormatos();
@@ -2557,6 +2641,7 @@ async function savePauta(event) {
 
   const payload = {
     titulo, data, tipo, nivel, status, canais,
+    ...(nivel_manual !== undefined ? { nivel_manual } : {}),
     responsaveis: [...modalAssignees].slice(0, 20),
     formatos,
     formato: (CanaisCohab.resumoFormatos(formatos, canais) || $('pautaFormato').value || '').slice(0, 300) || null,
@@ -3037,7 +3122,7 @@ function deleteUser(userId) {
 // =============================================================================
 function updateBadges() { /* contadores ficam apenas nos relatórios */ }
 
-function refreshNiveis() { state.pautas.forEach(p => { p.nivel = nivelPorData(p.data); }); }
+function refreshNiveis() { state.pautas.forEach(p => { p.nivel = calcNivel(p); }); }
 function renderAll() {
   if (!state.user) return;
   refreshNiveis();
@@ -3407,6 +3492,7 @@ function initApp() {
   });
 
   $('pautaData').addEventListener('input', updateModalPriority);
+  document.querySelectorAll('input[name="pautaTipo"]').forEach(r => r.addEventListener('change', updateModalPriority));
   $('pautaData').addEventListener('change', updateModalPriority);
 
   // Virada do dia: prioridades e "hoje" se atualizam sozinhos
