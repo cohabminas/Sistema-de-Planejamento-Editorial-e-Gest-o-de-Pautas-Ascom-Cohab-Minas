@@ -1659,6 +1659,13 @@ function orderedActive() {
 function setHierarchyFilter(f) { state.hierarchyFilter = f; renderHierarchy(); }
 function setPrioFilter(k) { state.prioFilter = k; renderHierarchy(); }
 
+// v3.5.5 · descrições com mais de duas linhas ganham um degradê suave no fim
+function marcarTextosLongos(raiz = document) {
+  raiz.querySelectorAll('.texto-2l').forEach(el => el.classList.toggle('is-cortado', el.scrollHeight > el.clientHeight + 1));
+}
+let _textosLongosTimer = null;
+window.addEventListener('resize', () => { clearTimeout(_textosLongosTimer); _textosLongosTimer = setTimeout(() => marcarTextosLongos(), 120); });
+
 function renderHierarchy() {
   const list = $('hierarchyList');
   if (!list) return;
@@ -1704,7 +1711,7 @@ function renderHierarchy() {
           ${canaisH.length ? `<span class="hrow-item hrow-canais">${canaisH.map(id => CanaisCohab.icone(id)).join('')}</span>` : ''}
           <span class="hrow-item"><i class="fa-solid fa-users"></i>${assigneesLabel ? escapeHTML(assigneesLabel) : 'Sem designação'}</span>
         </div>
-        ${pauta.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed line-clamp-2">${escapeHTML(pauta.descricao)}</p>` : ''}
+        ${pauta.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed texto-2l" title="${escapeHTML(pauta.descricao)}">${escapeHTML(pauta.descricao)}</p>` : ''}
       </div>
       <div class="hrow-actions">
         ${editable ? `
@@ -1723,6 +1730,7 @@ function renderHierarchy() {
       </div>`;
     list.appendChild(row);
   });
+  marcarTextosLongos(list);
 }
 
 async function quickChangeStatus(pautaId, newStatus) {
@@ -1821,7 +1829,7 @@ function renderSuggestions() {
           ${canaisInline(sug.canais)}
           ${sug.origem_pauta_id ? '<span class="text-[11px] font-semibold"><i class="fa-regular fa-calendar-xmark mr-1"></i>veio do calendário</span>' : sug.origem_resposta_id ? '<span class="text-[11px] font-semibold"><i class="fa-solid fa-inbox mr-1"></i>veio de um formulário</span>' : ''}
         </div>
-        ${sug.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed">${escapeHTML(sug.descricao)}</p>` : ''}
+        ${sug.descricao ? `<p class="mt-2 text-xs text-cohab-medium leading-relaxed texto-2l" title="${escapeHTML(sug.descricao)}">${escapeHTML(sug.descricao)}</p>` : ''}
       </div>
       <div class="pt-2.5 border-t border-cohab-border flex items-center justify-between gap-2 text-[11px] text-cohab-medium">
         <span class="truncate">Por <strong class="text-cohab-graphite">${escapeHTML(sug.autor_nome || 'Equipe Ascom')}</strong> • ${formatDateBR(String(sug.created_at).slice(0, 10))}</span>
@@ -1832,6 +1840,7 @@ function renderSuggestions() {
       </div>`;
     container.appendChild(card);
   });
+  marcarTextosLongos(container);
 }
 
 async function addSuggestion(event) {
