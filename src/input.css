@@ -980,6 +980,5 @@ input[type="date"].input-base::-webkit-calendar-picker-indicator { margin-left: 
   .ctxp-dia { height: 2.5rem; font-size: .85rem; }
 }
 
-/* v3.5.1 · ícone de destino da ponta centralizado sobre o ladrilho de prioridade logo abaixo */
-.card-canais { gap: 4px; padding-right: 5px; }
-.card-canais > :last-child { width: 14px; display: inline-flex; justify-content: center; flex-shrink: 0; }
+/* v3.5.2 · ícones de destino alinhados à direita com a borda do ladrilho de prioridade */
+.card-canais { gap: 4px; padding-right: 0; }
